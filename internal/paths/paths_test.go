@@ -50,3 +50,27 @@ func TestEnsureHomeIsPrivate(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveArchive(t *testing.T) {
+	env := func(kv map[string]string) func(string) string { return func(k string) string { return kv[k] } }
+	cases := []struct {
+		name string
+		env  map[string]string
+		want string
+	}{
+		{"default under ~/Code", map[string]string{"HOME": "/u"}, "/u/Code/agent-archives"},
+		{"AGENTCTL_HOME does not move it", map[string]string{"HOME": "/u", "AGENTCTL_HOME": "/h"}, "/u/Code/agent-archives"},
+		{"explicit", map[string]string{"HOME": "/u", "AGENTCTL_ARCHIVE_DIR": "/a/b/"}, "/a/b"},
+		{"relative explicit ignored", map[string]string{"HOME": "/u", "AGENTCTL_ARCHIVE_DIR": "a"}, "/u/Code/agent-archives"},
+		{"no HOME: inside agentctl home", map[string]string{"AGENTCTL_HOME": "/h"}, "/h/context-archive"},
+	}
+	for _, c := range cases {
+		p, err := Resolve(env(c.env))
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if p.ContextArchive != c.want {
+			t.Errorf("%s: archive = %q, want %q", c.name, p.ContextArchive, c.want)
+		}
+	}
+}

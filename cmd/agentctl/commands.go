@@ -30,6 +30,8 @@ var commands = []command{
 	{"hook", "hook: Claude Code hook entry point (reads stdin, prints nothing)", cmdHook},
 	{"statusline", "statusline: Claude Code status line that saves quota (reads stdin)", cmdStatusLine},
 	{"deliver", "deliver --session <id>: background delivery after a hook", cmdDeliver},
+	{"context", "context ls [--since 7d] [--repo <name>] [--json]: list task context files, live and archived", cmdContext},
+	{"skills", "skills install [--dir <dir>]: install the /summarize-week and /current-state Claude Code skills", cmdSkills},
 	{"stats", "stats [--json]: time from popup open to first action", cmdStats},
 	{"codex", "codex [--name <name>] [codex args…]: run Codex here and track it", cmdCodex},
 	{"hooks-snippet", "hooks-snippet: hooks JSON to merge into your Claude settings", cmdHooksSnippet},

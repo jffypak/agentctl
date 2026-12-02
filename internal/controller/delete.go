@@ -49,6 +49,7 @@ type DeletePlan struct {
 	// (internal/taskctx); the delete moves it to ContextArchiveDir.
 	ContextFile       string
 	ContextArchiveDir string
+	contextMeta       taskctx.Meta // the archive header
 
 	// Kept lists, one line each, what the delete leaves alone and why.
 	Kept []string
@@ -118,7 +119,7 @@ func (c *Controller) DeleteTask(ctx context.Context, name string) (DeleteResult,
 	}
 	// Before the records go: a context file left behind would show up in a
 	// new task of the same name.
-	archived, err := taskctx.Archive(c.paths.Home, plan.TaskID, c.now())
+	archived, err := taskctx.Archive(c.paths.Home, c.paths.ContextArchive, plan.TaskID, plan.contextMeta, c.now())
 	if err != nil {
 		return res, userErr(ErrDeleteFailed, err, "archiving the context file of %q failed: %v; the task is kept (fix it, then delete again)", plan.TaskID, err)
 	}
@@ -154,6 +155,7 @@ func (c *Controller) planDelete(ctx context.Context, name string) (DeletePlan, s
 	if taskctx.HasNotes(c.paths.Home, task.ID) {
 		plan.ContextFile, plan.ContextArchiveDir = taskctx.Path(c.paths.Home, task.ID), c.paths.ContextArchive
 	}
+	plan.contextMeta = contextMeta(task, repo)
 	sess, err := c.store.Sessions().LatestForTask(ctx, task.ID)
 	hasSession := err == nil
 	if err != nil && !errors.Is(err, store.ErrNotFound) {

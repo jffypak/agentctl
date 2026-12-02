@@ -4,8 +4,10 @@
 //	         ├── agentctl.db
 //	         ├── logs/
 //	         ├── hooks/claude-settings.json
-//	         ├── tasks/<task>/context.md   (internal/taskctx)
-//	         └── context-archive/<task>~<ms>.md
+//	         └── tasks/<task>/context.md   (internal/taskctx)
+//	archive = $AGENTCTL_ARCHIVE_DIR, else ~/Code/agent-archives
+//	         ├── current_state.md          (written by the summarize-week skill)
+//	         └── <repo>/<task>~<ms>.md     (context files of deleted tasks)
 //	config = $XDG_CONFIG_HOME/agentctl/config.yaml, else ~/.config/agentctl/config.yaml
 //
 // All results are absolute, because home is exported into agent sessions
@@ -22,6 +24,12 @@ import (
 // EnvHome overrides the home directory.
 const EnvHome = "AGENTCTL_HOME"
 
+// EnvArchive overrides the archive directory.
+const EnvArchive = "AGENTCTL_ARCHIVE_DIR"
+
+// CurrentStateFile is the summary file's name in the archive directory.
+const CurrentStateFile = "current_state.md"
+
 // Paths is the resolved layout.
 type Paths struct {
 	Home           string
@@ -30,11 +38,16 @@ type Paths struct {
 	Hooks          string
 	ClaudeSettings string
 	Tasks          string // per-task files: tasks/<task>/context.md
-	ContextArchive string // context files of deleted tasks
+	ContextArchive string // the archive: context files of deleted tasks and current_state.md
 	ConfigFile     string
 }
 
-// ForHome lays out a known home directory (config left empty).
+// LegacyContextArchive is where deletes archived context files before the
+// archive moved out of home. Listings still read it.
+func LegacyContextArchive(home string) string { return filepath.Join(home, "context-archive") }
+
+// ForHome lays out a known home directory (config left empty, and the
+// archive inside home, so tests stay inside their temp directory).
 func ForHome(home string) Paths {
 	return Paths{
 		Home:           home,
@@ -43,7 +56,7 @@ func ForHome(home string) Paths {
 		Hooks:          filepath.Join(home, "hooks"),
 		ClaudeSettings: filepath.Join(home, "hooks", "claude-settings.json"),
 		Tasks:          filepath.Join(home, "tasks"),
-		ContextArchive: filepath.Join(home, "context-archive"),
+		ContextArchive: LegacyContextArchive(home),
 	}
 }
 
@@ -65,6 +78,11 @@ func Resolve(getenv func(string) string) (Paths, error) {
 		return Paths{}, fmt.Errorf("resolve agentctl home %q: %w", home, err)
 	}
 	p := ForHome(abs)
+	if x := getenv(EnvArchive); filepath.IsAbs(x) {
+		p.ContextArchive = filepath.Clean(x)
+	} else if filepath.IsAbs(userHome) {
+		p.ContextArchive = filepath.Join(userHome, "Code", "agent-archives")
+	}
 	if x := getenv("XDG_CONFIG_HOME"); filepath.IsAbs(x) {
 		p.ConfigFile = filepath.Join(x, "agentctl", "config.yaml")
 	} else if userHome != "" {

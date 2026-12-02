@@ -84,7 +84,7 @@ func TestBadTaskIDIsRefused(t *testing.T) {
 		if _, err := taskctx.SessionText(home, id); err == nil {
 			t.Errorf("SessionText(%q) accepted", id)
 		}
-		if _, err := taskctx.Archive(home, id, time.Now()); err == nil {
+		if _, err := taskctx.Archive(home, arch(home), id, taskctx.Meta{}, time.Now()); err == nil {
 			t.Errorf("Archive(%q) accepted", id)
 		}
 	}
@@ -94,15 +94,19 @@ func TestArchiveMovesNotesAndFreesTheTaskDir(t *testing.T) {
 	home := testenv.TempHome(t)
 	write(t, home, "demo", "keep me\n")
 	now := time.UnixMilli(1700000000123)
-	got, err := taskctx.Archive(home, "demo", now)
+	m := taskctx.Meta{Repo: "myrepo", RepoRoot: "/src/myrepo", Branch: "jpark/demo", Goal: "fix: the \"login\" bug",
+		Created: time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)}
+	got, err := taskctx.Archive(home, arch(home), "demo", m, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := filepath.Join(home, "context-archive", "demo~1700000000123.md")
+	want := filepath.Join(arch(home), "myrepo", "demo~1700000000123.md")
 	if got != want {
 		t.Fatalf("Archive = %q, want %q", got, want)
 	}
-	if b, err := os.ReadFile(want); err != nil || string(b) != "keep me\n" {
+	wantBody := "---\ntask: demo\nrepo: myrepo\nrepo_root: /src/myrepo\nbranch: jpark/demo\ngoal: 'fix: the \"login\" bug'\n" +
+		"created: \"2026-11-02T10:00:00Z\"\narchived: \"2023-11-14T22:13:20Z\"\n---\nkeep me\n"
+	if b, err := os.ReadFile(want); err != nil || string(b) != wantBody {
 		t.Fatalf("archive = %q, %v", b, err)
 	}
 	if _, err := os.Lstat(filepath.Dir(taskctx.Path(home, "demo"))); !errors.Is(err, os.ErrNotExist) {
@@ -115,21 +119,21 @@ func TestArchiveOfTemplateOnlyFileKeepsNothing(t *testing.T) {
 	if _, err := taskctx.SessionText(home, "demo"); err != nil { // creates the template
 		t.Fatal(err)
 	}
-	got, err := taskctx.Archive(home, "demo", time.Now())
+	got, err := taskctx.Archive(home, arch(home), "demo", taskctx.Meta{}, time.Now())
 	if err != nil || got != "" {
 		t.Fatalf("Archive = %q, %v; want nothing archived", got, err)
 	}
 	if _, err := os.Lstat(filepath.Dir(taskctx.Path(home, "demo"))); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("task dir still there: %v", err)
 	}
-	if _, err := os.Lstat(filepath.Join(home, "context-archive")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(arch(home)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("archive dir created for nothing: %v", err)
 	}
 }
 
 func TestArchiveWithoutAFileIsANoOp(t *testing.T) {
 	home := testenv.TempHome(t)
-	if got, err := taskctx.Archive(home, "demo", time.Now()); err != nil || got != "" {
+	if got, err := taskctx.Archive(home, arch(home), "demo", taskctx.Meta{}, time.Now()); err != nil || got != "" {
 		t.Fatalf("Archive = %q, %v", got, err)
 	}
 }
@@ -141,13 +145,43 @@ func TestArchiveKeepsOtherFilesInTheTaskDir(t *testing.T) {
 	if err := os.WriteFile(extra, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := taskctx.Archive(home, "demo", time.Now()); err != nil {
+	if _, err := taskctx.Archive(home, arch(home), "demo", taskctx.Meta{}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(extra); err != nil {
 		t.Fatalf("Archive removed a file it does not own: %v", err)
 	}
 }
+
+func TestArchiveWithoutARepoNameUsesTheUnknownFolder(t *testing.T) {
+	home := testenv.TempHome(t)
+	for i, repo := range []string{"", "..", ".hidden", "a/b"} {
+		write(t, home, "demo", "notes\n")
+		got, err := taskctx.Archive(home, arch(home), "demo", taskctx.Meta{Repo: repo}, time.UnixMilli(int64(i)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if filepath.Dir(got) != filepath.Join(arch(home), taskctx.UnknownRepo) {
+			t.Errorf("repo %q: archived to %q", repo, got)
+		}
+	}
+}
+
+func TestArchiveKeepsALargeFileWhole(t *testing.T) {
+	home := testenv.TempHome(t)
+	body := strings.Repeat("x", taskctx.MaxInline+10)
+	write(t, home, "demo", body)
+	got, err := taskctx.Archive(home, arch(home), "demo", taskctx.Meta{Repo: "r"}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(got); err != nil || !strings.HasSuffix(string(b), "---\n"+body) {
+		t.Fatalf("archive lost the body: %d bytes, %v", len(b), err)
+	}
+}
+
+// arch is the archive directory a test uses.
+func arch(home string) string { return filepath.Join(home, "archive") }
 
 func write(t *testing.T, home, id, body string) {
 	t.Helper()

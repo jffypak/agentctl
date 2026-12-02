@@ -116,7 +116,7 @@ To delete a task, press `x` then `R` (or `x` on a closed task), or use
   uncommitted or untracked files.
 - It deletes the branch. It warns you first if the branch has commits that
   are not on the base branch.
-- It moves the task's context file to `context-archive/` (see "Task
+- It moves the task's context file to the agent archive (see "Task
   context"), if the file has notes.
 - It frees the name, so you can start a new task with that name.
 
@@ -193,12 +193,45 @@ session to the next: a restart, `/resume`, `/clear` or a compaction.
   `<home>/tasks/` with no permission prompt. An adopted pane asks first.
 - A file larger than 8 KB, or not valid UTF-8, is named but not shown. The
   agent reads it with the Read tool.
-- A plain close keeps the file. A delete moves it to
-  `<home>/context-archive/<name>~<ms>.md`, so a new task with the same name
-  starts with no notes.
+- The agent also notes what it read or reviewed for you (PRs, docs,
+  incidents), so the weekly summary can include it.
+- A plain close keeps the file. A delete moves it to the agent archive, so a
+  new task with the same name starts with no notes.
 
 An adopted pane gets the file only in sessions that start after you adopt
 it. Codex agents do not get it yet.
+
+### Agent archive and weekly summary
+
+The agent archive is `$AGENTCTL_ARCHIVE_DIR`, else `~/Code/agent-archives`:
+
+```
+~/Code/agent-archives/
+├── current_state.md              # what you work on, read and review (written by /summarize-week)
+└── <repo>/<task>~<ms>.md         # context files of deleted tasks
+```
+
+Each archived file starts with a YAML header: `task`, `repo`, `repo_root`,
+`branch`, `goal`, `created` and `archived`. Files that older versions
+archived to `<home>/context-archive/` have no header. agentctl still lists
+them, with no repo.
+
+`agentctl context ls [--since 7d] [--repo <name>] [--json]` lists every
+context file with notes: those of tasks that still exist (closed ones too)
+and the archived ones. `--since` takes days (`7d`), a duration (`36h`) or a
+date (`2026-11-25`).
+
+`agentctl skills install` adds two Claude Code skills to `~/.claude/skills/`
+(or `$CLAUDE_CONFIG_DIR/skills/`, or `--dir`). Run it again after you update
+agentctl. It replaces the two skill files if they changed.
+
+| Skill | What it does |
+|---|---|
+| `/summarize-week [days]` | Reads the context files of the last 7 days (or `days`) and rewrites `current_state.md`: one section for each repo (working on, decided, open, read / reviewed, tasks) and a week log. |
+| `/current-state [project]` | Reads `current_state.md` and any newer notes, and gives an overview of one project, or of all of them to plan the week. It changes no file. |
+
+Agents do not get `current_state.md` at session start. Run `/current-state`
+when you want it.
 
 ### Other commands
 
@@ -245,8 +278,9 @@ attach to start`.
 `$AGENTCTL_HOME`, else `$XDG_STATE_HOME/agentctl`, else
 `~/.local/state/agentctl`. This holds `agentctl.db` (SQLite registry and events),
 `logs/` (`hook-errors.log`, `deliver.log`, full captures),
-`hooks/claude-settings.json`, `tasks/<name>/context.md` (see "Task context")
-and `context-archive/`. Key bindings can be overridden in
+`hooks/claude-settings.json` and `tasks/<name>/context.md` (see "Task
+context"). The agent archive is outside it (see "Agent archive and weekly
+summary"). Key bindings can be overridden in
 `$XDG_CONFIG_HOME/agentctl/config.yaml` (`keys: {diff: D}`).
 
 ## Troubleshooting

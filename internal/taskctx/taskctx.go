@@ -3,8 +3,10 @@
 // Claude Code session of the task (startup, resume, /clear, compaction) gets
 // its path and contents from the SessionStart hook (internal/hookingest), so
 // notes saved there survive across sessions. A confirmed delete moves the
-// file to <home>/context-archive/<task>~<ms>.md (internal/controller). A plain
-// close leaves it in place.
+// file to <archive>/<repo>/<task>~<ms>.md with a YAML header (internal/controller,
+// internal/paths for <archive>). A plain close leaves it in place. List
+// returns the live and the archived files for the summary skills
+// (internal/skills).
 //
 // The file is outside the worktree on purpose: a delete removes the worktree,
 // and the file can never be committed by accident. The launch settings allow
@@ -22,6 +24,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/jffypak/agentctl/internal/paths"
 )
@@ -56,8 +60,10 @@ func SessionText(home, taskID string) (string, error) {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "agentctl task context for task %q: %s\n", taskID, path)
-	b.WriteString("This file persists across every session of this task (restarts, /clear, compaction) until the task is deleted. " +
-		"Save notes that a later session needs there: decisions, progress, open questions. Keep it short and current.\n\n")
+	b.WriteString("This file persists across every session of this task (restarts, /clear, compaction). When the task is deleted, it moves to the agent archive. " +
+		"Save notes that a later session needs there: decisions, progress, open questions. " +
+		"Also note what you read or reviewed for the user (PRs, docs, incidents) and why, in one line each, so the weekly summary includes it. " +
+		"Keep it short and current.\n\n")
 	switch {
 	case size > MaxInline:
 		fmt.Fprintf(&b, "The file is %d bytes, over the %d KB inline limit, so its contents are not shown. Read it with the Read tool.\n", size, MaxInline>>10)
@@ -75,12 +81,36 @@ func SessionText(home, taskID string) (string, error) {
 	return b.String(), nil
 }
 
+// Meta describes a task for the header of its archived context file.
+type Meta struct {
+	Repo     string // the repo's name; it is also the archive subdirectory
+	RepoRoot string
+	Branch   string
+	Goal     string
+	Created  time.Time
+}
+
+// header is the YAML front matter of an archived context file. List reads it
+// back (list.go).
+type header struct {
+	Task     string `yaml:"task"`
+	Repo     string `yaml:"repo,omitempty"`
+	RepoRoot string `yaml:"repo_root,omitempty"`
+	Branch   string `yaml:"branch,omitempty"`
+	Goal     string `yaml:"goal,omitempty"`
+	Created  string `yaml:"created,omitempty"`
+	Archived string `yaml:"archived"`
+}
+
 // Archive moves the task's context file to
-// <home>/context-archive/<task>~<ms of now>.md and returns that path. A
-// missing file, or one that holds only the template, is removed without an
-// archive and Archive returns "". The task directory is removed when it is
-// empty afterwards; other files in it are kept.
-func Archive(home, taskID string, now time.Time) (string, error) {
+// <archiveDir>/<repo>/<task>~<ms of now>.md, with a YAML header from m, and
+// returns that path. A missing file, or one that holds only the template, is
+// removed without an archive and Archive returns "". The task directory is
+// removed when it is empty afterwards; other files in it are kept.
+//
+// The archive is written as a new file and the original removed after, so
+// the archive directory may be on another file system than home.
+func Archive(home, archiveDir, taskID string, m Meta, now time.Time) (string, error) {
 	if err := checkID(taskID); err != nil {
 		return "", err
 	}
@@ -101,16 +131,66 @@ func Archive(home, taskID string, now time.Time) (string, error) {
 		_ = os.Remove(dir)
 		return "", nil
 	}
-	archiveDir := paths.ForHome(home).ContextArchive
-	if err := os.MkdirAll(archiveDir, 0o700); err != nil {
-		return "", fmt.Errorf("create %s: %w", archiveDir, err)
+	full, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("read context file: %w", err)
 	}
-	dest := filepath.Join(archiveDir, taskID+"~"+strconv.FormatInt(now.UnixMilli(), 10)+".md")
-	if err := os.Rename(path, dest); err != nil {
+	h := header{Task: taskID, Repo: m.Repo, RepoRoot: m.RepoRoot, Branch: m.Branch, Goal: m.Goal,
+		Archived: now.UTC().Format(time.RFC3339)}
+	if !m.Created.IsZero() {
+		h.Created = m.Created.UTC().Format(time.RFC3339)
+	}
+	front, err := yaml.Marshal(h)
+	if err != nil {
+		return "", fmt.Errorf("archive header: %w", err)
+	}
+	destDir := filepath.Join(archiveDir, repoDir(m.Repo))
+	if err := os.MkdirAll(destDir, 0o700); err != nil {
+		return "", fmt.Errorf("create %s: %w", destDir, err)
+	}
+	dest := filepath.Join(destDir, taskID+"~"+strconv.FormatInt(now.UnixMilli(), 10)+".md")
+	if err := writeNew(dest, "---\n"+string(front)+"---\n"+string(full)); err != nil {
 		return "", fmt.Errorf("archive context file: %w", err)
+	}
+	if err := os.Remove(path); err != nil {
+		return "", fmt.Errorf("remove context file after archiving it to %s: %w", dest, err)
 	}
 	_ = os.Remove(dir) // fails, harmlessly, when other files remain
 	return dest, nil
+}
+
+// UnknownRepo is the archive subdirectory for a task with no repo name.
+const UnknownRepo = "_unknown"
+
+// repoDir is the archive subdirectory for a repo name: the name when it is
+// one clean path element, else UnknownRepo.
+func repoDir(repo string) string {
+	if checkID(repo) != nil || strings.HasPrefix(repo, ".") || strings.ContainsAny(repo, "\n\r") {
+		return UnknownRepo
+	}
+	return repo
+}
+
+// writeNew writes a new file (0600) through a temporary file in the same
+// directory, so a reader never sees half of it. It refuses to replace an
+// existing file.
+func writeNew(dest, content string) error {
+	tmp, err := os.CreateTemp(filepath.Dir(dest), ".archive-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, werr := tmp.WriteString(content)
+	if cerr := tmp.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		return werr
+	}
+	if _, err := os.Lstat(dest); err == nil {
+		return fmt.Errorf("%s already exists", dest)
+	}
+	return os.Rename(tmp.Name(), dest)
 }
 
 // HasNotes reports whether the task's context file holds more than the

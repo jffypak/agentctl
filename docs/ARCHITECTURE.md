@@ -83,8 +83,12 @@ SQLite via `modernc.org/sqlite` (pure Go, no cgo), opened with WAL +
 `busy_timeout=5000`, because short-lived `agentctl hook` processes write
 concurrently with the TUI. Home: `$AGENTCTL_HOME`, else `$XDG_STATE_HOME/agentctl`,
 else `~/.local/state/agentctl` → `agentctl.db`, `logs/`, `hooks/claude-settings.json`,
-`tasks/<task>/context.md` (the task context, `internal/taskctx`) and
-`context-archive/<task>~<ms>.md` (context files of deleted tasks).
+and `tasks/<task>/context.md` (the task context, `internal/taskctx`). The
+agent archive is `$AGENTCTL_ARCHIVE_DIR`, else `~/Code/agent-archives` →
+`<repo>/<task>~<ms>.md` (context files of deleted tasks, with a YAML header)
+and `current_state.md` (written by the `summarize-week` skill,
+`internal/skills`). `agentctl context ls --json` lists the live and archived
+files for the skills, and also reads the older `<home>/context-archive/`.
 Config lives at `$XDG_CONFIG_HOME/agentctl/config.yaml` (optional).
 
 | Table | Key fields |
@@ -284,7 +288,9 @@ pipeline returns, never part of it. Any error is logged and the session starts
 without it. The
 launch settings allow `Read` and `Edit` under `<home>/tasks/` so the agent can
 save notes without a prompt. A confirmed delete archives the file before the
-task's rows go; a plain close keeps it.
+task's rows go; a plain close keeps it. The archive copy is written as a new
+file and the original removed after it, so the archive can be on another
+file system.
 
 **Send.** Validate the body (non-empty, ≤64 KiB, no NUL), insert it as
 `queued`, then `Drain`. Sending to a `stopped`, `failed`, or `disconnected` agent
