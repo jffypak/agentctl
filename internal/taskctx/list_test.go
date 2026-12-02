@@ -52,7 +52,11 @@ func TestArchivedReadsHeadersAndOlderFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Not context files.
-	for _, p := range []string{filepath.Join(arch(home), "current_state.md"), filepath.Join(arch(home), "myrepo", ".tmp.md")} {
+	if err := os.MkdirAll(filepath.Join(arch(home), "history"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{filepath.Join(arch(home), "current_state.md"), filepath.Join(arch(home), "myrepo", ".tmp.md"),
+		filepath.Join(arch(home), "history", "2026-11-25.md")} {
 		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}

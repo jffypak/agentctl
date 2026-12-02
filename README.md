@@ -208,6 +208,7 @@ The agent archive is `$AGENTCTL_ARCHIVE_DIR`, else `~/Code/agent-archives`:
 ```
 ~/Code/agent-archives/
 ├── current_state.md              # what you work on, read and review (written by /summarize-week)
+├── history/<YYYY-MM-DD>.md       # earlier versions of current_state.md, one for each date
 └── <repo>/<task>~<ms>.md         # context files of deleted tasks
 ```
 
@@ -227,7 +228,7 @@ agentctl. It replaces the two skill files if they changed.
 
 | Skill | What it does |
 |---|---|
-| `/summarize-week [days]` | Reads the context files of the last 7 days (or `days`) and rewrites `current_state.md`: one section for each repo (working on, decided, open, read / reviewed, tasks) and a week log. |
+| `/summarize-week [days]` | Reads the context files of the last 7 days (or `days`) and rewrites `current_state.md`: one section for each repo (working on, decided, open, read / reviewed, tasks) and a week log. It first copies the old file to `history/<date>.md`, where `<date>` is the file's `updated:` date. A copy that exists is never replaced. |
 | `/current-state [project]` | Reads `current_state.md` and any newer notes, and gives an overview of one project, or of all of them to plan the week. It changes no file. |
 
 Agents do not get `current_state.md` at session start. Run `/current-state`

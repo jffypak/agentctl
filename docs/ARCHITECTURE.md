@@ -87,7 +87,8 @@ and `tasks/<task>/context.md` (the task context, `internal/taskctx`). The
 agent archive is `$AGENTCTL_ARCHIVE_DIR`, else `~/Code/agent-archives` →
 `<repo>/<task>~<ms>.md` (context files of deleted tasks, with a YAML header)
 and `current_state.md` (written by the `summarize-week` skill,
-`internal/skills`). `agentctl context ls --json` lists the live and archived
+`internal/skills`, which first copies the old version to
+`history/<date>.md`; listings skip `history/`). `agentctl context ls --json` lists the live and archived
 files for the skills, and also reads the older `<home>/context-archive/`.
 Config lives at `$XDG_CONFIG_HOME/agentctl/config.yaml` (optional).
 

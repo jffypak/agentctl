@@ -67,8 +67,8 @@ func Live(home string, describe func(taskID string) (Meta, bool)) ([]Entry, erro
 
 // Archived lists the archived context files in each directory: the files
 // <dir>/<repo>/*.md, and the older <dir>/*.md that have no repo folder.
-// current_state.md and dot files are not context files. A missing directory
-// is empty.
+// current_state.md, history/ and dot files are not context files. A missing
+// directory is empty.
 func Archived(dirs ...string) ([]Entry, error) {
 	var out []Entry
 	for _, dir := range dirs {
@@ -82,7 +82,7 @@ func Archived(dirs ...string) ([]Entry, error) {
 		for _, e := range top {
 			name := e.Name()
 			switch {
-			case strings.HasPrefix(name, "."):
+			case strings.HasPrefix(name, "."), e.IsDir() && name == paths.HistoryDir:
 			case e.IsDir():
 				sub, err := os.ReadDir(filepath.Join(dir, name))
 				if err != nil {

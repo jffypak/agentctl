@@ -7,6 +7,7 @@
 //	         └── tasks/<task>/context.md   (internal/taskctx)
 //	archive = $AGENTCTL_ARCHIVE_DIR, else ~/Code/agent-archives
 //	         ├── current_state.md          (written by the summarize-week skill)
+//	         ├── history/<date>.md         (earlier versions of current_state.md)
 //	         └── <repo>/<task>~<ms>.md     (context files of deleted tasks)
 //	config = $XDG_CONFIG_HOME/agentctl/config.yaml, else ~/.config/agentctl/config.yaml
 //
@@ -29,6 +30,10 @@ const EnvArchive = "AGENTCTL_ARCHIVE_DIR"
 
 // CurrentStateFile is the summary file's name in the archive directory.
 const CurrentStateFile = "current_state.md"
+
+// HistoryDir is the archive subdirectory that keeps earlier versions of
+// CurrentStateFile (the summarize-week skill writes them). It is not a repo.
+const HistoryDir = "history"
 
 // Paths is the resolved layout.
 type Paths struct {
