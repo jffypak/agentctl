@@ -49,6 +49,7 @@ type settingsFile struct {
 
 type permissions struct {
 	Allow []string `json:"allow"`
+	Deny  []string `json:"deny,omitempty"`
 }
 
 type statusLine struct {
