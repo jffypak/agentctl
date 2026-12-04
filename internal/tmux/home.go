@@ -32,6 +32,7 @@ type SplitPaneSpec struct {
 	Target string // "%N"
 	Dir    string // absolute start directory (format-escaped)
 	Above  bool
+	Env    []string // KEY=VALUE pairs passed with -e (panes get the server's environment, not the client's)
 	Argv   []string // >= 2 elements so tmux execs it directly (never sh -c)
 }
 
@@ -56,7 +57,14 @@ func SplitPaneCommand(spec SplitPaneSpec) ([]string, error) {
 	if spec.Above {
 		cmd = append(cmd, "-b")
 	}
-	cmd = append(cmd, "-d", "-l", "50%", "-t", spec.Target, "-c", EscapeFormat(spec.Dir), "-P", "-F", "#{pane_id}", "--")
+	cmd = append(cmd, "-d", "-l", "50%", "-t", spec.Target, "-c", EscapeFormat(spec.Dir), "-P", "-F", "#{pane_id}")
+	for _, kv := range spec.Env {
+		if k, _, ok := strings.Cut(kv, "="); !ok || k == "" || strings.IndexByte(kv, 0) >= 0 {
+			return nil, fmt.Errorf("tmux: invalid environment entry %q", kv)
+		}
+		cmd = append(cmd, "-e", kv)
+	}
+	cmd = append(cmd, "--")
 	return append(cmd, spec.Argv...), nil
 }
 

@@ -28,6 +28,10 @@ func TestSplitPaneCommand(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %q", got)
 	}
+	withEnv, err := SplitPaneCommand(SplitPaneSpec{Target: "%3", Dir: "/a", Env: []string{"K=v w"}, Argv: []string{"a", "b"}})
+	if err != nil || !slices.Equal(withEnv[len(withEnv)-5:], []string{"-e", "K=v w", "--", "a", "b"}) {
+		t.Fatalf("Env: %q %v", withEnv, err)
+	}
 	above, err := SplitPaneCommand(SplitPaneSpec{Target: "%3", Dir: "/a", Above: true, Argv: []string{"a", "b"}})
 	if err != nil || above[1] != "-v" || above[2] != "-b" {
 		t.Fatalf("Above: %q %v", above, err)
@@ -37,6 +41,7 @@ func TestSplitPaneCommand(t *testing.T) {
 		"relative": {Target: "%3", Dir: "a", Argv: []string{"a", "b"}},
 		"one argv": {Target: "%3", Dir: "/a", Argv: []string{"a"}},
 		"nul":      {Target: "%3", Dir: "/a", Argv: []string{"a", "b\x00"}},
+		"bad env":  {Target: "%3", Dir: "/a", Env: []string{"NOEQUALS"}, Argv: []string{"a", "b"}},
 	} {
 		if _, err := SplitPaneCommand(bad); err == nil {
 			t.Errorf("%s: want an error", name)

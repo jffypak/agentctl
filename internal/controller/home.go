@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/jffypak/agentctl/internal/adapter/claude"
+	"github.com/jffypak/agentctl/internal/paths"
 	"github.com/jffypak/agentctl/internal/tmux"
 )
 
@@ -76,6 +77,9 @@ func (c *Controller) EnsureHome(ctx context.Context) (HomeResult, error) {
 	if err != nil {
 		return HomeResult{}, err
 	}
+	// tmux panes get the server's environment, not ours: pass the home and
+	// the archive, as task launches do (claude/start.go)
+	env := []string{paths.EnvHome + "=" + c.paths.Home, paths.EnvArchive + "=" + archive}
 	listArgv := []string{c.agentctlPath, "tui", "--split"}
 	claudeArgv := claude.HomeLaunchArgv(append([]string{resolved}, argv[1:]...), settings, claude.HomeBrief(c.agentctlPath))
 
@@ -93,7 +97,7 @@ func (c *Controller) EnsureHome(ctx context.Context) (HomeResult, error) {
 		return pane, err
 	}
 	if !exists {
-		created, err := cl.NewSession(ctx, tmux.NewSessionSpec{Name: HomeSession, Dir: archive, Argv: listArgv})
+		created, err := cl.NewSession(ctx, tmux.NewSessionSpec{Name: HomeSession, Dir: archive, Env: env, Argv: listArgv})
 		if err != nil {
 			return HomeResult{}, err
 		}
@@ -104,7 +108,7 @@ func (c *Controller) EnsureHome(ctx context.Context) (HomeResult, error) {
 		if err := cl.SetPaneOption(ctx, created.PaneID, tmux.OptHome, tmux.HomeRoleList); err != nil {
 			return res, err
 		}
-		res.ClaudePane, err = start(tmux.HomeRoleClaude, tmux.SplitPaneSpec{Target: created.PaneID, Dir: archive, Argv: claudeArgv})
+		res.ClaudePane, err = start(tmux.HomeRoleClaude, tmux.SplitPaneSpec{Target: created.PaneID, Dir: archive, Env: env, Argv: claudeArgv})
 		return res, err
 	}
 
@@ -128,10 +132,10 @@ func (c *Controller) EnsureHome(ctx context.Context) (HomeResult, error) {
 		return HomeResult{}, userErr(ErrHomeSessionTaken, nil,
 			"tmux session %s exists but has no agentctl home panes (rename or kill it, then retry)", HomeSession)
 	case res.ClaudePane == "":
-		res.ClaudePane, err = start(tmux.HomeRoleClaude, tmux.SplitPaneSpec{Target: res.ListPane, Dir: archive, Argv: claudeArgv})
+		res.ClaudePane, err = start(tmux.HomeRoleClaude, tmux.SplitPaneSpec{Target: res.ListPane, Dir: archive, Env: env, Argv: claudeArgv})
 		res.Started = append(res.Started, tmux.HomeRoleClaude)
 	case res.ListPane == "":
-		res.ListPane, err = start(tmux.HomeRoleList, tmux.SplitPaneSpec{Target: res.ClaudePane, Dir: archive, Above: true, Argv: listArgv})
+		res.ListPane, err = start(tmux.HomeRoleList, tmux.SplitPaneSpec{Target: res.ClaudePane, Dir: archive, Above: true, Env: env, Argv: listArgv})
 		res.Started = append(res.Started, tmux.HomeRoleList)
 	}
 	return res, err

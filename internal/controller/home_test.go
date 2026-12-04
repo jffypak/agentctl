@@ -25,6 +25,8 @@ type homeFixture struct {
 	env     testenv.Env
 	archive string
 	argv    string // file the fake claude writes its argv to
+	envFile string // file the fake claude writes $AGENTCTL_HOME and $AGENTCTL_ARCHIVE_DIR to
+	home    string // the controller's AGENTCTL_HOME (not the tmux server's)
 	ctl     *Controller
 }
 
@@ -41,8 +43,13 @@ func newHomeFixture(t *testing.T) *homeFixture {
 	if err := os.WriteFile(fakeAgentctl, []byte("#!/bin/sh\nexec sleep 600\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	f.env = agentEnv(srv.Env, []string{"sh", "-c", `printf '%s\n' "$@" > ` + f.argv + `; exec sleep 600`, "agent"}).
-		With("TMUX="+srv.Socket+",1,0", "AGENTCTL_ARCHIVE_DIR="+f.archive)
+	f.envFile = filepath.Join(dir, "env")
+	// the controller's AGENTCTL_HOME differs from the tmux server's, as when
+	// the shell sets it and the server was started without it
+	f.home = filepath.Join(dir, "home")
+	f.env = agentEnv(srv.Env, []string{"sh", "-c", `printf '%s\n' "$AGENTCTL_HOME" "$AGENTCTL_ARCHIVE_DIR" > ` + f.envFile +
+		`; printf '%s\n' "$@" > ` + f.argv + `; exec sleep 600`, "agent"}).
+		With("TMUX="+srv.Socket+",1,0", "AGENTCTL_ARCHIVE_DIR="+f.archive, "AGENTCTL_HOME="+f.home)
 	f.ctl = f.open(t, f.env, fakeAgentctl)
 	return f
 }
@@ -127,6 +134,9 @@ func TestEnsureHomeCreatesLayout(t *testing.T) {
 		return err == nil && strings.Contains(argv, "read-only"), argv
 	}) {
 		t.Fatalf("the fake claude did not record its argv: %q", argv)
+	}
+	if env, _ := os.ReadFile(f.envFile); string(env) != f.home+"\n"+f.archive+"\n" {
+		t.Fatalf("home Claude env = %q, want AGENTCTL_HOME %s and AGENTCTL_ARCHIVE_DIR %s", env, f.home, f.archive)
 	}
 	lines := strings.Split(argv, "\n")
 	if lines[0] != "--settings" || lines[1] != settings || lines[2] != "--append-system-prompt" {
