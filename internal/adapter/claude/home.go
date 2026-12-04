@@ -113,7 +113,21 @@ func HomeBrief(agentctlPath string) string {
 }
 
 // HomeLaunchArgv is the home Claude's argv: prefix + --settings <file>
-// --append-system-prompt <brief>. The brief is one element.
+// --append-system-prompt <brief>. The brief is one element. The prefix is
+// the task agent command (AGENTCTL_AGENT_CMD), which may skip or relax
+// permission prompts; those flags are dropped, so the home Claude still asks
+// before anything its settings do not allow.
 func HomeLaunchArgv(prefix []string, settingsFile, brief string) []string {
-	return append(LaunchArgv(prefix, settingsFile, ""), "--append-system-prompt", brief)
+	var kept []string
+	for i := 0; i < len(prefix); i++ {
+		switch a := prefix[i]; {
+		case a == "--dangerously-skip-permissions", a == "--allow-dangerously-skip-permissions",
+			strings.HasPrefix(a, "--permission-mode="):
+		case a == "--permission-mode":
+			i++ // and its value
+		default:
+			kept = append(kept, a)
+		}
+	}
+	return append(LaunchArgv(kept, settingsFile, ""), "--append-system-prompt", brief)
 }

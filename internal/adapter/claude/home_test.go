@@ -149,3 +149,18 @@ func TestHomeLaunchArgv(t *testing.T) {
 		t.Fatalf("argv = %q", got)
 	}
 }
+
+// TestHomeLaunchArgvDropsPermissionFlags: a task agent command may skip or
+// relax permission prompts; the read-only home Claude never inherits that.
+func TestHomeLaunchArgvDropsPermissionFlags(t *testing.T) {
+	prefix := []string{"/bin/claude", "--dangerously-skip-permissions", "--model", "opus",
+		"--permission-mode", "acceptEdits", "--permission-mode=bypassPermissions", "--allow-dangerously-skip-permissions"}
+	got := claude.HomeLaunchArgv(prefix, "/s.json", "b")
+	want := []string{"/bin/claude", "--model", "opus", "--settings", "/s.json", "--append-system-prompt", "b"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("argv = %q, want %q", got, want)
+	}
+	if prefix[1] != "--dangerously-skip-permissions" {
+		t.Fatal("the caller's prefix was changed")
+	}
+}
