@@ -165,10 +165,13 @@ changes.
   - `Bash(gh pr list:*)`, `Bash(gh pr view:*)`, `Bash(gh pr status:*)`,
     `Bash(gh pr checks:*)`, `Bash(gh search prs:*)`;
   - `Read` under the archive dir and under `<home>/tasks/`;
-  - for `/summarize-week` (user decision, 2026-12-04): `Edit` and `Write` of
-    `<archive>/current_state.md`, `Bash(mkdir -p <archive>/history)` and
-    `Bash(cp -n:*)`. These match the skill's own `allowed-tools`. agentctl
-    writes `<archive>` as the resolved absolute path.
+  - for `/summarize-week` (user decision, 2026-12-04): `Edit` of
+    `<archive>/current_state.md`. agentctl writes `<archive>` as the resolved
+    absolute path. An `Edit(path)` rule covers every file-editing tool;
+    Claude Code ignores `Write(path)` rules (confirmed: it warns at start).
+    No `cp` or `mkdir` rule: the skill's own `allowed-tools` cover them, and
+    an unpinned `Bash(cp -n:*)` would let the session create files anywhere
+    (found by the security review during the build).
 - Deny:
   - `Bash(agentctl send:*)`, `Bash(agentctl close:*)`, `Bash(agentctl new:*)`,
     `Bash(agentctl adopt:*)`, `Bash(agentctl codex:*)`.
