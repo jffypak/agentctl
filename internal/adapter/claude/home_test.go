@@ -49,7 +49,6 @@ func TestHomeSettingsJSONRules(t *testing.T) {
 	for _, want := range []string{
 		"Bash(agentctl ls:*)", "Bash(" + homeAgentctl + " ls:*)", "Bash(agentctl context:*)", "Bash(gh pr list:*)",
 		"Bash(gh search prs:*)", "Read(//tmp/a b/arch/**)", tasks, "Edit(//tmp/a b/arch/current_state.md)",
-		"Write(//tmp/a b/arch/current_state.md)",
 	} {
 		if !slices.Contains(allow, want) {
 			t.Errorf("allow is missing %q: %q", want, allow)
@@ -58,7 +57,9 @@ func TestHomeSettingsJSONRules(t *testing.T) {
 	// /summarize-week's own allowed-tools cover its mkdir and cp; an unpinned
 	// cp or mkdir rule would let the session create files anywhere.
 	for _, a := range allow {
-		if strings.HasPrefix(a, "Bash(cp") || strings.HasPrefix(a, "Bash(mkdir") {
+		// Claude Code ignores Write(path) rules and warns at start: Edit(path)
+		// rules cover every file-editing tool.
+		if strings.HasPrefix(a, "Bash(cp") || strings.HasPrefix(a, "Bash(mkdir") || strings.HasPrefix(a, "Write(") {
 			t.Errorf("allow has the file command rule %q", a)
 		}
 	}
