@@ -190,7 +190,13 @@ and press `↵`.
   with no prompt.
 - It is not a task. agentctl gives it no hooks, and never adopts it.
 - Run `agentctl home` again to come back to the session. If you quit the list
-  (`q`) or the home Claude, the command starts that pane again.
+  (`q`) or the home Claude, the command starts that pane again. If both are
+  gone and an agent is still docked there, it first sends the agent back to
+  its own session.
+- Do not kill the `agentctl-home` session or window while an agent is open on
+  the right: tmux closes every pane in it, and the agent stops. Press `q` in
+  the list first, which sends docked agents back. If an agent does stop, its
+  conversation is saved: start `claude --resume <session id>` in its worktree.
 
 ### Quota
 

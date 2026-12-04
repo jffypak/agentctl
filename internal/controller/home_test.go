@@ -219,3 +219,58 @@ func TestEnsureHomeOutsideTmux(t *testing.T) {
 		t.Fatalf("SwitchHome = %v, want ErrNotInTmux", err)
 	}
 }
+
+// TestEnsureHomeSendsDockedAgentsHome: when both home panes are gone but an
+// agent is still docked in the home window (the list died without its
+// undock), agentctl home sends the agent back to its own session, removes
+// the placeholder, and builds the home session again. It never leaves the
+// user with "kill the session" while an agent lives there.
+func TestEnsureHomeSendsDockedAgentsHome(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t, sleepAgent)
+	piNewTask(t, fx.ctl, fx.repo, "demo")
+	agent := piSession(t, fx.ctl, "demo").Identity.PaneID
+	ctx := context.Background()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := filepath.Join(dir, "agentctl")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\nexec sleep 600\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f := &homeFixture{srv: fx.srv, archive: filepath.Join(dir, "arch"),
+		env: fx.env.With("TMUX="+fx.srv.Socket+",1,0", "AGENTCTL_ARCHIVE_DIR="+filepath.Join(dir, "arch"))}
+	f.ctl = f.open(t, f.env, fake)
+	first, err := f.ctl.EnsureHome(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.open(t, f.env.With("TMUX_PANE="+first.ListPane), fake).Dock(ctx, "demo"); err != nil {
+		t.Fatal(err)
+	}
+	sessionOf := func(pane string) string {
+		return fx.srv.Run(t, "display-message", "-p", "-t", pane, "#{session_name}")
+	}
+	if sessionOf(agent) != HomeSession {
+		t.Fatalf("agent is in %s after the dock", sessionOf(agent))
+	}
+	f.quit(t, first.ListPane)
+	f.quit(t, first.ClaudePane)
+
+	res, err := f.ctl.EnsureHome(ctx)
+	if err != nil {
+		t.Fatalf("EnsureHome with a docked agent left: %v", err)
+	}
+	if !res.Created || sessionOf(agent) != "jpark-demo" {
+		t.Fatalf("res = %+v, agent in %s", res, sessionOf(agent))
+	}
+	for _, line := range strings.Split(fx.srv.Run(t, "list-panes", "-a", "-F", "#{pane_id} #{@agentctl_placeholder}"), "\n") {
+		if strings.HasSuffix(line, " 1") {
+			t.Fatalf("placeholder left: %s", line)
+		}
+	}
+	if n := len(f.homePanes(t)); n != 2 {
+		t.Fatalf("%d home panes, want 2", n)
+	}
+}

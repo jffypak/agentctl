@@ -96,12 +96,12 @@ func (c *Controller) EnsureHome(ctx context.Context) (HomeResult, error) {
 		}
 		return pane, err
 	}
-	if !exists {
+	create := func() (HomeResult, error) {
 		created, err := cl.NewSession(ctx, tmux.NewSessionSpec{Name: HomeSession, Dir: archive, Env: env, Argv: listArgv})
 		if err != nil {
 			return HomeResult{}, err
 		}
-		res = HomeResult{Created: true, ListPane: created.PaneID}
+		res := HomeResult{Created: true, ListPane: created.PaneID}
 		if err := cl.SetWindowOption(ctx, created.PaneID, "remain-on-exit", "off"); err != nil {
 			return res, err
 		}
@@ -111,15 +111,20 @@ func (c *Controller) EnsureHome(ctx context.Context) (HomeResult, error) {
 		res.ClaudePane, err = start(tmux.HomeRoleClaude, tmux.SplitPaneSpec{Target: created.PaneID, Dir: archive, Env: env, Argv: claudeArgv})
 		return res, err
 	}
+	if !exists {
+		return create()
+	}
 
 	snap, err := cl.Snapshot(ctx)
 	if err != nil {
 		return HomeResult{}, err
 	}
+	var inSession []string
 	for _, p := range snap.Panes {
 		if p.SessionName != HomeSession || p.Dead {
 			continue
 		}
+		inSession = append(inSession, p.PaneID)
 		switch {
 		case p.HomeRole == tmux.HomeRoleList && res.ListPane == "":
 			res.ListPane = p.PaneID
@@ -129,8 +134,19 @@ func (c *Controller) EnsureHome(ctx context.Context) (HomeResult, error) {
 	}
 	switch {
 	case res.ListPane == "" && res.ClaudePane == "":
+		// Both home panes are gone. Agents still docked here (the list died
+		// without its undock) go back to their sessions first; closing the
+		// session would kill them.
+		if err := c.sendDockedHome(ctx, cl, inSession); err != nil {
+			return HomeResult{}, err
+		}
+		if still, err := cl.HasSession(ctx, HomeSession); err != nil {
+			return HomeResult{}, err
+		} else if !still {
+			return create()
+		}
 		return HomeResult{}, userErr(ErrHomeSessionTaken, nil,
-			"tmux session %s exists but has no agentctl home panes (rename or kill it, then retry)", HomeSession)
+			"tmux session %s exists but agentctl did not create it (rename it, then retry)", HomeSession)
 	case res.ClaudePane == "":
 		res.ClaudePane, err = start(tmux.HomeRoleClaude, tmux.SplitPaneSpec{Target: res.ListPane, Dir: archive, Env: env, Argv: claudeArgv})
 		res.Started = append(res.Started, tmux.HomeRoleClaude)
@@ -139,6 +155,42 @@ func (c *Controller) EnsureHome(ctx context.Context) (HomeResult, error) {
 		res.Started = append(res.Started, tmux.HomeRoleList)
 	}
 	return res, err
+}
+
+// sendDockedHome undocks every agent docked in the windows of panes and
+// removes the placeholders left there. When only those were left, the home
+// session closes.
+func (c *Controller) sendDockedHome(ctx context.Context, cl tmux.Client, panes []string) error {
+	seen := map[string]bool{}
+	var cmds [][]string
+	var slots []string
+	for _, id := range panes {
+		wps, err := cl.WindowPanes(ctx, id)
+		if err != nil {
+			return err
+		}
+		for _, p := range wps {
+			if seen[p.PaneID] {
+				continue
+			}
+			seen[p.PaneID] = true
+			switch {
+			case p.DockSlot != "":
+				cmds = append(cmds, tmux.UndockCommands(p.PaneID, p.DockSlot)...)
+				slots = append(slots, p.DockSlot) // lands here after the swap
+			case p.Placeholder:
+				slots = append(slots, p.PaneID)
+			}
+		}
+	}
+	if err := cl.Dock(ctx, cmds); err != nil {
+		return err
+	}
+	var errs []error
+	for _, s := range slots {
+		errs = append(errs, cl.KillPlaceholder(ctx, s))
+	}
+	return errors.Join(errs...)
 }
 
 // SwitchHome moves the user's tmux client to the home session.
