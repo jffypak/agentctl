@@ -63,7 +63,11 @@ func (c *Controller) Dock(ctx context.Context, taskID string) (DockResult, error
 		return fail(err)
 	}
 	var docked, idle string // a pane docked here, and its slot or a free placeholder
+	full := false           // the home window: dock full height, beside the list and the home Claude
 	for _, p := range panes {
+		if p.HomeRole == tmux.HomeRoleClaude {
+			full = true
+		}
 		switch {
 		case p.PaneID == agent:
 			if err := cl.SelectPane(ctx, agent); err != nil {
@@ -90,7 +94,7 @@ func (c *Controller) Dock(ctx context.Context, taskID string) (DockResult, error
 		cmds = append(cmds, tmux.UndockCommands(docked, idle)...)
 	}
 	if idle == "" {
-		idle, err = cl.SplitPlaceholder(ctx, host, placeholderText(sess.SessionName), false)
+		idle, err = cl.SplitPlaceholder(ctx, host, placeholderText(sess.SessionName), full)
 		if err != nil {
 			return fail(err)
 		}
