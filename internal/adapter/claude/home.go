@@ -63,10 +63,12 @@ func HomeSettingsJSON(agentctlPath, home, archive string) ([]byte, error) {
 	allow = append(allow, homeGHRules...)
 	// "//" starts an absolute path in a Claude Code permission rule.
 	state := "/" + filepath.Join(archive, paths.CurrentStateFile)
+	// Only current_state.md is writable without a prompt. /summarize-week's
+	// own allowed-tools cover its mkdir and cp; a broad cp or mkdir rule here
+	// would let a session that reads untrusted PR text create files anywhere.
 	allow = append(allow,
 		"Read(/"+archive+"/**)", "Read(/"+paths.ForHome(home).Tasks+"/**)",
 		"Edit("+state+")", "Write("+state+")",
-		"Bash(mkdir -p "+filepath.Join(archive, paths.HistoryDir)+")", "Bash(cp -n:*)",
 	)
 	for _, s := range homeDeniedCommands {
 		deny = append(deny, agentctl(s)...)
