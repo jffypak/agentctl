@@ -131,9 +131,9 @@ func TestParseCreated(t *testing.T) {
 
 func TestParseSnapshot(t *testing.T) {
 	out := "4100\n" +
-		"4100\t$0\t0\t%0\t4200\t0\t\t\tagentctl-demo\tclaude\t/w/demo\n" +
-		"4100\t$1\t2\t%5\t4300\t1\t3\t\tother\tsh\t/path/with\ttab\n" +
-		"4100\t$2\t0\t%6\t4400\t1\t\t9\tsig\tsleep\t\n"
+		"4100\t$0\t0\t%0\t4200\t0\t\t\t\tagentctl-demo\tclaude\t/w/demo\n" +
+		"4100\t$1\t2\t%5\t4300\t1\t3\t\t\tother\tsh\t/path/with\ttab\n" +
+		"4100\t$2\t0\t%6\t4400\t1\t\t9\t\tsig\tsleep\t\n"
 	snap, err := parseSnapshot([]byte(out))
 	if err != nil {
 		t.Fatal(err)
@@ -162,7 +162,7 @@ func TestParseSnapshot(t *testing.T) {
 	if err != nil || empty.ServerPID != 4100 || len(empty.Panes) != 0 {
 		t.Fatalf("pid-only snapshot = %+v %v", empty, err)
 	}
-	for _, bad := range []string{"", "notapid\n", "4100\n4100\t$0\n", "4100\nx\t$0\t0\t%0\t1\t0\t\t\ts\tc\t/p\n"} {
+	for _, bad := range []string{"", "notapid\n", "4100\n4100\t$0\n", "4100\nx\t$0\t0\t%0\t1\t0\t\t\t\ts\tc\t/p\n"} {
 		if _, err := parseSnapshot([]byte(bad)); err == nil {
 			t.Errorf("parseSnapshot(%q) accepted", bad)
 		}

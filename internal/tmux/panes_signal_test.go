@@ -33,7 +33,7 @@ func TestParsePaneDeadBySignalName(t *testing.T) {
 			if tc.status == "" && tc.signal == "" {
 				dead = "0"
 			}
-			line := "4242\t$1\t0\t%3\t5151\t" + dead + "\t" + tc.status + "\t" + tc.signal + "\tagentctl-x\tclaude\t/tmp/wt"
+			line := "4242\t$1\t0\t%3\t5151\t" + dead + "\t" + tc.status + "\t" + tc.signal + "\t\tagentctl-x\tclaude\t/tmp/wt"
 			p, err := parsePane(line)
 			if err != nil {
 				t.Fatalf("parsePane(%q): %v", line, err)
@@ -46,7 +46,7 @@ func TestParsePaneDeadBySignalName(t *testing.T) {
 }
 
 func TestParsePaneStillRejectsGarbageStatus(t *testing.T) {
-	line := "4242\t$1\t0\t%3\t5151\t1\tnope\t\tagentctl-x\tclaude\t/tmp/wt"
+	line := "4242\t$1\t0\t%3\t5151\t1\tnope\t\t\tagentctl-x\tclaude\t/tmp/wt"
 	if _, err := parsePane(line); err == nil {
 		t.Fatal("want an error for a non-numeric pane_dead_status")
 	}

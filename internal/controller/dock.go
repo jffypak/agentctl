@@ -90,7 +90,7 @@ func (c *Controller) Dock(ctx context.Context, taskID string) (DockResult, error
 		cmds = append(cmds, tmux.UndockCommands(docked, idle)...)
 	}
 	if idle == "" {
-		idle, err = cl.SplitPlaceholder(ctx, host, placeholderText(sess.SessionName))
+		idle, err = cl.SplitPlaceholder(ctx, host, placeholderText(sess.SessionName), false)
 		if err != nil {
 			return fail(err)
 		}

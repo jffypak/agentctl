@@ -33,7 +33,7 @@ func (r *atSnapRunner) Run(_ context.Context, req tmux.Request) (tmux.Result, er
 		var b strings.Builder
 		fmt.Fprintf(&b, "%d\n", r.serverPID)
 		for _, p := range r.panes {
-			fmt.Fprintf(&b, "%d\t%s\t0\t%s\t%d\t0\t\t\t%s\tclaude\t/w\n", r.serverPID, p.SessionID, p.PaneID, p.PanePID, p.SessionName)
+			fmt.Fprintf(&b, "%d\t%s\t0\t%s\t%d\t0\t\t\t\t%s\tclaude\t/w\n", r.serverPID, p.SessionID, p.PaneID, p.PanePID, p.SessionName)
 		}
 		return tmux.Result{Stdout: []byte(b.String())}, nil
 	}

@@ -39,9 +39,10 @@ type WindowPane struct {
 	PaneID      string
 	Placeholder bool   // OptPlaceholder is set
 	DockSlot    string // OptDockSlot ("" when the pane is not docked)
+	HomeRole    string // OptHome (home.go)
 }
 
-const windowPaneFormat = "#{pane_id}\t#{" + OptPlaceholder + "}\t#{" + OptDockSlot + "}"
+const windowPaneFormat = "#{pane_id}\t#{" + OptPlaceholder + "}\t#{" + OptDockSlot + "}\t#{" + OptHome + "}"
 
 // WindowPanesCommand lists the panes of the window that contains target.
 func WindowPanesCommand(target string) []string {
@@ -60,10 +61,10 @@ func (c Client) WindowPanes(ctx context.Context, target string) ([]WindowPane, e
 	var out []WindowPane
 	for _, line := range strings.Split(strings.TrimRight(string(res.Stdout), "\n"), "\n") {
 		f := strings.Split(line, "\t")
-		if len(f) != 3 || !isTmuxID(f[0], '%') {
+		if len(f) != 4 || !isTmuxID(f[0], '%') {
 			continue
 		}
-		out = append(out, WindowPane{PaneID: f[0], Placeholder: f[1] == "1", DockSlot: validSlot(f[2])})
+		out = append(out, WindowPane{PaneID: f[0], Placeholder: f[1] == "1", DockSlot: validSlot(f[2]), HomeRole: homeRole(f[3])})
 	}
 	return out, nil
 }
@@ -89,22 +90,28 @@ func validSlot(s string) string {
 
 // SplitPlaceholderCommand splits host's window, putting a placeholder pane
 // that shows text to host's right, and prints the new pane id. -d keeps
-// host active.
-func SplitPlaceholderCommand(host, text string) []string {
-	return []string{"split-window", "-h", "-d", "-l", DockSplitPercent, "-t", host, "-P", "-F", "#{pane_id}",
-		"--", "sh", "-c", placeholderScript, "agentctl-placeholder", text}
+// host active. fullHeight (-f) makes the pane span the whole window height
+// at its right edge, not only host's height: the home window has the home
+// Claude under the list.
+func SplitPlaceholderCommand(host, text string, fullHeight bool) []string {
+	cmd := []string{"split-window", "-h"}
+	if fullHeight {
+		cmd = append(cmd, "-f")
+	}
+	return append(cmd, "-d", "-l", DockSplitPercent, "-t", host, "-P", "-F", "#{pane_id}",
+		"--", "sh", "-c", placeholderScript, "agentctl-placeholder", text)
 }
 
 // SplitPlaceholder creates a placeholder pane beside host and marks it with
 // OptPlaceholder. It returns the new pane id.
-func (c Client) SplitPlaceholder(ctx context.Context, host, text string) (string, error) {
+func (c Client) SplitPlaceholder(ctx context.Context, host, text string, fullHeight bool) (string, error) {
 	if !isTmuxID(host, '%') {
 		return "", fmt.Errorf("tmux: invalid pane id %q", host)
 	}
 	if strings.IndexByte(text, 0) >= 0 {
 		return "", errors.New("tmux: placeholder text contains NUL")
 	}
-	res, err := c.run(ctx, nil, SplitPlaceholderCommand(host, text))
+	res, err := c.run(ctx, nil, SplitPlaceholderCommand(host, text, fullHeight))
 	if err != nil {
 		return "", err
 	}

@@ -350,7 +350,7 @@ func (r *fakeTmux) Run(_ context.Context, req tmux.Request) (tmux.Result, error)
 	r.calls = append(r.calls, req.Commands[0])
 	switch req.Commands[0][0] {
 	case "display-message":
-		return tmux.Result{Stdout: []byte("100\n100\t$0\t0\t%3\t200\t0\t\t\tagentctl-demo\tsh\t/x\n")}, nil
+		return tmux.Result{Stdout: []byte("100\n100\t$0\t0\t%3\t200\t0\t\t\t\tagentctl-demo\tsh\t/x\n")}, nil
 	case "if-shell":
 		return tmux.Result{Stdout: []byte("agentctl-capture-ok\n" + r.capture)}, nil
 	}

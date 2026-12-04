@@ -26,7 +26,7 @@ func TestDockRoundTripIntegration(t *testing.T) {
 		return srv.Run(t, "display-message", "-p", "-t", pane, "#{session_name}")
 	}
 
-	slot, err := cl.SplitPlaceholder(ctx, host, "shown elsewhere; $(touch pwned) #{pane_id}")
+	slot, err := cl.SplitPlaceholder(ctx, host, "shown elsewhere; $(touch pwned) #{pane_id}", false)
 	if err != nil {
 		t.Fatal(err)
 	}

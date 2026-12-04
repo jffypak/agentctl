@@ -15,9 +15,9 @@ import (
 // (pane_current_path) last, because tmux escapes control bytes in output but
 // passes tabs and backslashes through; SplitN keeps a tab inside the path.
 // session_name is safe: tmux vis-encodes names when they are set.
-const paneFormat = "#{pid}\t#{session_id}\t#{window_index}\t#{pane_id}\t#{pane_pid}\t#{pane_dead}\t#{pane_dead_status}\t#{pane_dead_signal}\t#{session_name}\t#{pane_current_command}\t#{pane_current_path}"
+const paneFormat = "#{pid}\t#{session_id}\t#{window_index}\t#{pane_id}\t#{pane_pid}\t#{pane_dead}\t#{pane_dead_status}\t#{pane_dead_signal}\t#{@agentctl_home}\t#{session_name}\t#{pane_current_command}\t#{pane_current_path}"
 
-const paneFields = 11
+const paneFields = 12
 
 // Pane is one row of list-panes.
 type Pane struct {
@@ -29,6 +29,7 @@ type Pane struct {
 	Dead           bool
 	DeadStatus     int
 	DeadSignal     int
+	HomeRole       string // OptHome: HomeRoleList, HomeRoleClaude or ""
 	SessionName    string
 	CurrentCommand string
 	CurrentPath    string
@@ -117,7 +118,7 @@ func parsePane(line string) (Pane, error) {
 	return Pane{
 		ServerPID: ints[0], SessionID: f[1], WindowIndex: ints[1], PaneID: f[3], PanePID: ints[2],
 		Dead: ints[3] == 1, DeadStatus: ints[4], DeadSignal: ints[5],
-		SessionName: f[8], CurrentCommand: f[9], CurrentPath: f[10],
+		HomeRole: homeRole(f[8]), SessionName: f[9], CurrentCommand: f[10], CurrentPath: f[11],
 	}, nil
 }
 
