@@ -420,6 +420,45 @@ func unwrapped(m Model) string {
 	return strings.Join(parts, " ")
 }
 
+// TestNewTaskOutsideARepoUsesTheSelectedTasksRepo: the agentctl-home list
+// runs in the agent archive, which is not a repo. There n creates the task
+// in the repo of the selected task, and the form says so. With no task
+// selected, the form says what to do before it is submitted.
+func TestNewTaskOutsideARepoUsesTheSelectedTasksRepo(t *testing.T) {
+	t.Parallel()
+	f := newManageFixture(t)
+	create := func(m Model, name string) Model {
+		m = typeText(t, press(t, m, "n"), name)
+		return pressRun(t, press(t, m, "enter"), "enter")
+	}
+	outside := t.TempDir()
+
+	empty := press(t, f.managed(t, 120, 40, Options{Cwd: outside}), "n")
+	if txt := unwrapped(empty); !strings.Contains(txt, "not in a git repository: select a task in the repo you want, then press n") {
+		t.Fatalf("no hint without a selected task:\n%s", screenText(empty))
+	}
+
+	if m := create(f.managed(t, 120, 40, Options{}), "first"); topView(m) != nil {
+		t.Fatalf("first task not created:\n%s", screenText(m))
+	}
+	m := f.managed(t, 120, 40, Options{Cwd: outside})
+	if sel, _ := m.selectedTask(); sel.ID != "first" {
+		t.Fatalf("selected %q, want first", sel.ID)
+	}
+	form := press(t, m, "n")
+	if txt := screenText(form); !strings.Contains(txt, "repo   "+filepath.Base(f.repo.Root)+" (the selected task's repo)") {
+		t.Fatalf("form does not name the repo:\n%s", txt)
+	}
+	m = create(m, "second")
+	if topView(m) != nil {
+		t.Fatalf("second task not created:\n%s", screenText(m))
+	}
+	want := filepath.Join(filepath.Dir(f.repo.Root), filepath.Base(f.repo.Root)+"-worktrees", "second")
+	if _, err := os.Stat(want); err != nil {
+		t.Fatalf("worktree %s: %v", want, err)
+	}
+}
+
 func TestNewTaskErrorsKeepTheForm(t *testing.T) {
 	t.Parallel()
 	f := newManageFixture(t)

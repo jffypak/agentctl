@@ -120,6 +120,9 @@ func New(ctx context.Context, opts Options) Model {
 		autoAdopt: opts.AutoAdopt,
 	}
 	m.sh.thisRepo.Store(opts.ThisRepo)
+	if opts.Controller != nil && opts.Cwd != "" {
+		m.sh.cwdInRepo = opts.Controller.InRepo(ctx, opts.Cwd)
+	}
 	if opts.Controller == nil {
 		err := opts.OpenErr
 		if err == nil {
@@ -474,7 +477,7 @@ func (m Model) listKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(k, keys.Quit):
 		return m, tea.Quit
 	case key.Matches(k, keys.New):
-		return m.push(newNewTaskView(m.sh))
+		return m.push(newNewTaskView(m.sh, task, hasTask))
 	case key.Matches(k, keys.Adopt):
 		return m.push(newAdoptView(m.sh))
 	case key.Matches(k, keys.Scope):

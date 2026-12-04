@@ -18,14 +18,18 @@ import (
 
 // shared is what every view needs. New builds it once; nothing mutates it.
 type shared struct {
-	ctx     context.Context // the program's context: pass it to every controller call
-	ctl     *controller.Controller
-	keys    KeyMap
-	runID   string // ui_run_id of this TUI run ("" in tests that do not record)
-	cwd     string // scopes the list and NewTask
-	binding string // `agentctl tmux-binding` line (empty state)
-	stay    bool   // Options.Stay: keep running after a switch-client attach
-	split   bool   // Options.Split: dock the agent beside the TUI instead
+	ctx   context.Context // the program's context: pass it to every controller call
+	ctl   *controller.Controller
+	keys  KeyMap
+	runID string // ui_run_id of this TUI run ("" in tests that do not record)
+	cwd   string // scopes the list and NewTask
+	// cwdInRepo: cwd is inside a git repository. When it is not (the
+	// agentctl-home list runs in the agent archive), n uses the selected
+	// task's repo.
+	cwdInRepo bool
+	binding   string // `agentctl tmux-binding` line (empty state)
+	stay      bool   // Options.Stay: keep running after a switch-client attach
+	split     bool   // Options.Split: dock the agent beside the TUI instead
 	// thisRepo scopes the list to the repo containing cwd (Options.ThisRepo,
 	// toggled by keys.Scope). Poll commands read it from their goroutine.
 	thisRepo atomic.Bool

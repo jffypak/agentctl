@@ -47,6 +47,13 @@ type NewTaskResult struct {
 	Detail      string
 }
 
+// InRepo reports whether dir is inside a git repository, so NewTask can
+// create a task from it.
+func (c *Controller) InRepo(ctx context.Context, dir string) bool {
+	_, err := c.git.MainRepo(ctx, dir)
+	return err == nil
+}
+
 // NewTask creates a worktree on jpark/<name> from the cwd's HEAD and
 // launches the agent in tmux session jpark-<name>.
 //

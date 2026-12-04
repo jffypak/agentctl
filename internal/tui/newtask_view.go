@@ -15,7 +15,8 @@ import (
 
 // newTaskView is key n: a name + goal form. The name is checked as it is
 // typed (domain.ValidateSlug). Submitting runs controller.NewTask in a
-// tea.Cmd with Cwd sh.cwd (worktree ../<repo>-worktrees/<name>, branch
+// tea.Cmd with Cwd sh.cwd, or the selected task's repo when sh.cwd is not
+// in a repo (the agentctl-home list runs in the agent archive) (worktree ../<repo>-worktrees/<name>, branch
 // jpark/<name>, agent in tmux session jpark-<name>); keys are ignored
 // until it answers. Every refusal (branch exists, not a repo, agent missing,
 // …) is shown inline with both fields kept. On success the form closes and
@@ -32,6 +33,10 @@ type newTaskView struct {
 	focus      int  // focusName, focusGoal or focusAgent
 	busy       bool
 	err        string // the controller's refusal
+	// dir is NewTask's Cwd. repo is set when dir is the selected task's
+	// repo, not sh.cwd; noRepo when neither is a repo.
+	dir, repo string
+	noRepo    bool
 }
 
 const (
@@ -51,12 +56,20 @@ type newTaskDoneMsg struct {
 // formLabelWidth is the form's label column ("name   ", "goal   ").
 const formLabelWidth = 7
 
-func newNewTaskView(sh *shared) (view, tea.Cmd) {
-	return newTaskView{
-		id: nextViewID(), sh: sh,
+func newNewTaskView(sh *shared, sel controller.TaskView, hasSel bool) (view, tea.Cmd) {
+	v := newTaskView{
+		id: nextViewID(), sh: sh, dir: sh.cwd,
 		name: lineInput{limit: domain.MaxSlugLen},
 		goal: lineInput{limit: controller.MaxGoalLen / utf8.UTFMax},
-	}, nil
+	}
+	switch {
+	case sh.cwdInRepo:
+	case hasSel && sel.RepoRoot != "":
+		v.dir, v.repo = sel.RepoRoot, sel.Repo
+	default:
+		v.noRepo = true
+	}
+	return v, nil
 }
 
 func (v newTaskView) Update(msg tea.Msg) (view, tea.Cmd) {
@@ -134,7 +147,7 @@ func (v newTaskView) submit() (view, tea.Cmd) {
 	}
 	v.busy, v.err = true, ""
 	sh, id := v.sh, v.id
-	req := controller.NewTaskRequest{Name: v.name.Value(), Goal: v.goal.Value(), Cwd: sh.cwd, Agent: v.agent()}
+	req := controller.NewTaskRequest{Name: v.name.Value(), Goal: v.goal.Value(), Cwd: v.dir, Agent: v.agent()}
 	return v, func() tea.Msg {
 		res, err := sh.ctl.NewTask(sh.ctx, req)
 		return newTaskDoneMsg{id: id, res: res, err: err}
@@ -179,6 +192,15 @@ func (v newTaskView) Body(f frame) string {
 		st.scope.Render("new task"),
 		st.muted.Render(truncate("a worktree and branch from the current HEAD, with the agent started in tmux", f.width)),
 		"",
+	}
+	switch {
+	case v.repo != "":
+		lines = append(lines, st.muted.Render(padRight("repo", formLabelWidth))+
+			truncate(safeLine(v.repo)+" (the selected task's repo)", max(f.width-formLabelWidth, 1)))
+	case v.noRepo:
+		lines = append(lines, errorLines(f, "not in a git repository: select a task in the repo you want, then press n")...)
+	}
+	lines = append(lines,
 		formField(f, "name", v.name, v.focus == focusName && !v.busy),
 		v.nameHint(f),
 		formField(f, "goal", v.goal, v.focus == focusGoal && !v.busy),
@@ -186,7 +208,7 @@ func (v newTaskView) Body(f frame) string {
 		v.agentField(f),
 		formHint(f, "←/→ to switch: claude or codex", st.muted),
 		"",
-	}
+	)
 	switch {
 	case v.busy:
 		lines = append(lines, st.muted.Render(truncate("creating "+v.name.Value()+"…", f.width)))
