@@ -93,7 +93,7 @@ func (c *Controller) ListAdoptCandidates(ctx context.Context, q CandidateQuery) 
 	}
 	var open []tmux.Pane
 	for _, p := range snap.Panes {
-		if !p.Dead && !registered[paneKey(p.PaneID, p.PanePID)] {
+		if !p.Dead && !registered[paneKey(p.PaneID, p.PanePID)] && !isHomePane(p) {
 			open = append(open, p)
 		}
 	}
@@ -270,6 +270,9 @@ func (c *Controller) adoptablePane(ctx context.Context, paneID string) (tmux.Pan
 		return tmux.Pane{}, domain.Identity{}, userErr(ErrPaneRegistered, nil, "pane %s is already registered as task %q (`agentctl ls --closed` lists every task)", paneID, owner.TaskID)
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return tmux.Pane{}, domain.Identity{}, err
+	}
+	if isHomePane(pane) {
+		return tmux.Pane{}, domain.Identity{}, userErr(ErrHomePane, nil, "pane %s is the agentctl home Claude; it is not a task", paneID)
 	}
 	return pane, id, nil
 }
