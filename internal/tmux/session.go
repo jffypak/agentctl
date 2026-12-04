@@ -107,14 +107,15 @@ func parseCreated(out []byte) (Created, error) {
 func HasSessionCommand(name string) []string { return []string{"has-session", "-t", "=" + name} }
 
 // HasSession reports whether a session with exactly this name exists. A
-// missing server counts as "no".
+// missing server, or one with no sessions, counts as "no".
 func (c Client) HasSession(ctx context.Context, name string) (bool, error) {
 	_, err := c.run(ctx, nil, HasSessionCommand(name))
 	if err == nil {
 		return true, nil
 	}
 	var te *Error
-	if errors.Is(err, ErrNoServer) || (errors.As(err, &te) && strings.HasPrefix(te.Stderr, "can't find session")) {
+	// a running server with zero sessions answers "no current target"
+	if errors.Is(err, ErrNoServer) || (errors.As(err, &te) && (strings.HasPrefix(te.Stderr, "can't find session") || te.Stderr == "no current target")) {
 		return false, nil
 	}
 	return false, err

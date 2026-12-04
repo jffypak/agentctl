@@ -74,3 +74,17 @@ func TestHomeLayoutIntegration(t *testing.T) {
 		t.Fatalf("host pane = %+v", p)
 	}
 }
+
+// TestHasSessionOnEmptyServer: a running server with no sessions answers
+// has-session with "no current target"; that means "no such session".
+func TestHasSessionOnEmptyServer(t *testing.T) {
+	t.Parallel()
+	env := testenv.NewEnv(t)
+	srv := testenv.NewTmuxServer(t, env)
+	if _, err := srv.Client().Snapshot(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := srv.Client().HasSession(context.Background(), "agentctl-home"); ok || err != nil {
+		t.Fatalf("HasSession = %v, %v; want false, nil", ok, err)
+	}
+}
