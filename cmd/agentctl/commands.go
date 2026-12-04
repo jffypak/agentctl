@@ -9,9 +9,8 @@ import (
 	"text/tabwriter"
 )
 
-// command is one subcommand. The table below is complete from day one; a card
-// implements a subcommand by rewriting its cmd_<name>.go stub whole and never
-// edits this file.
+// command is one subcommand. A subcommand lives in its cmd_<name>.go file;
+// adding one adds its row to the table below.
 type command struct {
 	name    string
 	summary string
@@ -20,6 +19,7 @@ type command struct {
 
 var commands = []command{
 	{"tui", "tui [--stay] [--split]: open the attention-sorted TUI (same as bare agentctl)", cmdTUI},
+	{"home", "home: open the agentctl-home tmux session (list, home Claude, docked agent)", cmdHome},
 	{"new", "new <name> [--agent claude|codex] --goal <goal>: worktree + tmux session running the agent", cmdNew},
 	{"adopt", "adopt [%pane --name <name> | --auto]: register existing agent panes", cmdAdopt},
 	{"ls", "ls [--json] [--closed]: list tasks by attention section", cmdLs},

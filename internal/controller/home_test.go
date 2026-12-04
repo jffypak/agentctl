@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -63,6 +64,25 @@ func (f *homeFixture) top(t *testing.T, pane string) int {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// quit ends the pane's program, as when the user quits it, and waits until
+// tmux closes the pane (the home window has remain-on-exit off).
+func (f *homeFixture) quit(t *testing.T, pane string) {
+	t.Helper()
+	pid, err := strconv.Atoi(f.srv.Run(t, "display-message", "-p", "-t", pane, "#{pane_pid}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if !testenv.Eventually(10*time.Second, func() (bool, string) {
+		out := f.srv.Run(t, "list-panes", "-s", "-t", "="+HomeSession, "-F", "#{pane_id}")
+		return !strings.Contains(out+"\n", pane+"\n"), out
+	}) {
+		t.Fatalf("pane %s did not close", pane)
+	}
 }
 
 // homePanes maps role to pane id for the live panes of the home session.
@@ -141,7 +161,7 @@ func TestEnsureHomeRestartsMissingPane(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.srv.Run(t, "kill-pane", "-t", first.ClaudePane)
+	f.quit(t, first.ClaudePane)
 	res, err := f.ctl.EnsureHome(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -149,7 +169,7 @@ func TestEnsureHomeRestartsMissingPane(t *testing.T) {
 	if !reflect.DeepEqual(res.Started, []string{tmux.HomeRoleClaude}) || res.ListPane != first.ListPane || res.ClaudePane == first.ClaudePane {
 		t.Fatalf("after the Claude pane closed: %+v", res)
 	}
-	f.srv.Run(t, "kill-pane", "-t", res.ListPane)
+	f.quit(t, res.ListPane)
 	res2, err := f.ctl.EnsureHome(ctx)
 	if err != nil {
 		t.Fatal(err)

@@ -158,6 +158,40 @@ it sits next to the dashboard. Do not close the dashboard's whole window
 while an agent is open in it: tmux closes every pane in that window,
 including the agent's.
 
+### Home Claude
+
+`agentctl home` opens one tmux session, `agentctl-home`, for all your work.
+The agentctl list is at the top left. A Claude Code session, the **home
+Claude**, is under it. The agent you open with `↵` docks on the right, at
+the full window height.
+
+```
+┌──────────────┬────────────────────────┐
+│ agentctl list│                        │
+│ NEEDS YOU …  │   agent you opened     │
+├──────────────┤   (--split dock)       │
+│ home Claude  │                        │
+│ > which one… │                        │
+└──────────────┴────────────────────────┘
+```
+
+Ask the home Claude about your work: "which session needs me?", "what did
+auth-tests change?", "what are my open PRs?". It runs `agentctl ls --json`,
+`show`, `diff`, `context ls` and `gh pr …` again for each question, with no
+permission prompt. It answers with the task name, and you select that task
+and press `↵`.
+
+- It is read-only. agentctl starts it with settings that deny
+  `agentctl send`, `close`, `new`, `adopt` and `codex`. Other edits and
+  commands ask you first. The deny rules guard against mistakes. They are not
+  a security boundary.
+- It starts in the agent archive, so you can run `/summarize-week` and
+  `/current-state` there. `/summarize-week` can write `current_state.md`
+  with no prompt.
+- It is not a task. agentctl gives it no hooks, and never adopts it.
+- Run `agentctl home` again to come back to the session. If you quit the list
+  (`q`) or the home Claude, the command starts that pane again.
+
 ### Quota
 
 When there is space under the list, agentctl shows how much of your 5-hour

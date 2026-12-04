@@ -59,7 +59,7 @@ func (f *fakeTmux) Run(ctx context.Context, req tmux.Request) (tmux.Result, erro
 		var b strings.Builder
 		b.WriteString("100\n")
 		for _, p := range f.panes {
-			fmt.Fprintf(&b, "100\t%s\t%d\t%s\t%d\t0\t\t\t%s\t%s\t%s\n", p.SessionID, p.WindowIndex, p.PaneID, p.PanePID,
+			fmt.Fprintf(&b, "100\t%s\t%d\t%s\t%d\t0\t\t\t\t%s\t%s\t%s\n", p.SessionID, p.WindowIndex, p.PaneID, p.PanePID,
 				p.SessionName, p.CurrentCommand, p.CurrentPath)
 		}
 		return tmux.Result{Stdout: []byte(b.String())}, nil
