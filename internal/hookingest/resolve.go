@@ -49,10 +49,30 @@ type match struct {
 // the single active adopted session with that exact pane identity. A pane no
 // session knows is not agentctl's business and records nothing; a pane id
 // that some session knows but whose socket/pid differ is an orphan.
+//
+// A task env that does not resolve falls back to the pane-only match. The
+// env can be stale: tmux session env outlives the launched agent, so a
+// Claude resumed in a new pane of that session (and then adopted as a new
+// task) still claims the old task. The fallback only binds an adopted
+// session with the exact pane identity, so it never borrows a launched one.
 func resolve(ctx context.Context, st *store.Store, env adapter.HookEnv) (match, error) {
-	if env.TaskID != "" {
-		return resolveTask(ctx, st, env)
+	if env.TaskID == "" {
+		return resolvePane(ctx, st, env)
 	}
+	m, err := resolveTask(ctx, st, env)
+	if err != nil || m.orphan == "" {
+		return m, err
+	}
+	byPane, err := resolvePane(ctx, st, env)
+	if err != nil || byPane.session.ID == 0 {
+		return m, err // keep the task-env orphan reason
+	}
+	return byPane, nil
+}
+
+// resolvePane matches a hook to the single active adopted session with the
+// hook's exact pane identity.
+func resolvePane(ctx context.Context, st *store.Store, env adapter.HookEnv) (match, error) {
 	pane, err := claude.PaneFromEnv(env)
 	if err != nil {
 		return match{}, nil // not in tmux: nothing to match

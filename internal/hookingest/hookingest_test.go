@@ -298,6 +298,34 @@ func TestAdoptedPaneWithoutTaskEnvUpgradesConfidence(t *testing.T) {
 	}
 }
 
+// A pane can inherit a stale AGENTCTL_TASK_ID from its tmux session: the
+// launched agent died, the user resumed Claude in a new pane of the same
+// session, and adopted that pane as a new task. Its hooks still name the old
+// task, so they must fall back to the adopted session's pane identity.
+func TestStaleTaskEnvFallsBackToAdoptedPane(t *testing.T) {
+	t.Run("adopted pane matches by identity", func(t *testing.T) {
+		f := newFixture(t, domain.OriginAdopted, domain.StateUnknown)
+		f.seed("old", domain.OriginLaunched, domain.StateReady, "%1")
+		r := f.run(f.env("old"), payload("Stop"))
+		if r.Err != nil || r.Orphan != "" || !r.Applied || r.SessionID != f.sess.ID || r.TaskID != "demo" {
+			t.Fatalf("outcome = %+v", r.Outcome)
+		}
+		if s := f.session(); s.State != domain.StateReady || s.Confidence != domain.ConfidenceHook {
+			t.Fatalf("session = %+v", s)
+		}
+		if p := decode(t, f.events(domain.EventHookReceived)[0].Payload); p["match"] != "pane" {
+			t.Fatalf("payload = %v", p)
+		}
+	})
+	t.Run("launched pane is never borrowed by another task's env", func(t *testing.T) {
+		f := newFixture(t, domain.OriginLaunched, domain.StateStarting)
+		f.seed("other", domain.OriginLaunched, domain.StateStarting, "%5")
+		if r := f.run(f.env("other"), payload("Stop")); r.Orphan != "pane_mismatch" || r.Applied {
+			t.Fatalf("outcome = %+v", r.Outcome)
+		}
+	})
+}
+
 func TestNoTaskEnvMatching(t *testing.T) {
 	t.Run("adopted pane on another server is an orphan", func(t *testing.T) {
 		f := newFixture(t, domain.OriginAdopted, domain.StateUnknown)

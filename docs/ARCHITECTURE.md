@@ -334,7 +334,10 @@ or a different server pid → `disconnected`. A dead pane → `failed` (non-zero
 session's identity are recorded as orphan events and change nothing. A hook with
 no `AGENTCTL_TASK_ID` (an adopted pane whose user merged `agentctl
 hooks-snippet` into their own settings) is matched by pane identity, which
-upgrades that session's confidence to `hook`.
+upgrades that session's confidence to `hook`. A hook whose `AGENTCTL_TASK_ID`
+does not resolve gets the same pane-identity match. The tmux session env
+outlives the launched agent, so a Claude resumed in a new pane of that session
+and then adopted still claims the old task.
 
 **Identity is verified before capture, attach, and delivery**, all through one
 `controller.liveSession(sess) (domain.Liveness, tmux.Pane)`. A reused `%N` must
