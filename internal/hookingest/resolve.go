@@ -55,11 +55,11 @@ type match struct {
 // Claude resumed in a new pane of that session (and then adopted as a new
 // task) still claims the old task. The fallback only binds an adopted
 // session with the exact pane identity, so it never borrows a launched one.
-func resolve(ctx context.Context, st *store.Store, env adapter.HookEnv) (match, error) {
+func resolve(ctx context.Context, st *store.Store, env adapter.HookEnv, event string) (match, error) {
 	if env.TaskID == "" {
 		return resolvePane(ctx, st, env)
 	}
-	m, err := resolveTask(ctx, st, env)
+	m, err := resolveTask(ctx, st, env, event == "SessionStart")
 	if err != nil || m.orphan == "" {
 		return m, err
 	}
@@ -107,7 +107,7 @@ func resolvePane(ctx context.Context, st *store.Store, env adapter.HookEnv) (mat
 	return match{orphan: OrphanAmbiguousPane}, nil
 }
 
-func resolveTask(ctx context.Context, st *store.Store, env adapter.HookEnv) (match, error) {
+func resolveTask(ctx context.Context, st *store.Store, env adapter.HookEnv, waitForResume bool) (match, error) {
 	if domain.ValidateSlug(env.TaskID) != nil {
 		return match{orphan: OrphanInvalidTaskID}, nil
 	}
@@ -119,10 +119,26 @@ func resolveTask(ctx context.Context, st *store.Store, env adapter.HookEnv) (mat
 	if err != nil {
 		return match{orphan: OrphanNoTmuxEnv}, nil
 	}
-	if ok, reason := pane.Matches(sess.Identity); !ok {
-		return match{orphan: reason}, nil
+	deadline := time.Now().Add(sessionWait)
+	for {
+		ok, reason := pane.Matches(sess.Identity)
+		switch {
+		case ok:
+			return match{session: sess, how: MatchTaskEnv}, nil
+		case !waitForResume || !sess.State.IsTerminal() || time.Now().After(deadline):
+			return match{orphan: reason}, nil
+		}
+		select {
+		case <-ctx.Done():
+			return match{}, ctx.Err()
+		case <-time.After(sessionPoll):
+		}
+		next, err := st.Sessions().LatestForTask(ctx, env.TaskID)
+		if err != nil {
+			return match{}, err
+		}
+		sess = next
 	}
-	return match{session: sess, how: MatchTaskEnv}, nil
 }
 
 // sessionWait bounds how long a hook waits for the session row of a task

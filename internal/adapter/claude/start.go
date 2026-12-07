@@ -16,7 +16,8 @@ import (
 // then creates detached session jpark-<task> in the worktree running
 // `<agent cmd> --settings <file> <goal>` with AGENTCTL_TASK_ID and
 // AGENTCTL_HOME exported and remain-on-exit on, all in one tmux invocation.
-// The returned identity comes from that same invocation.
+// The returned identity comes from that same invocation. With spec.Resume
+// it runs `<agent cmd> --settings <file> --resume <id>` instead (no goal).
 func (a *Adapter) Start(ctx context.Context, spec adapter.LaunchSpec) (adapter.Handle, error) {
 	if err := validateLaunch(spec); err != nil {
 		return adapter.Handle{}, err
@@ -26,6 +27,9 @@ func (a *Adapter) Start(ctx context.Context, spec adapter.LaunchSpec) (adapter.H
 		return adapter.Handle{}, fmt.Errorf("claude: hook settings: %w", err)
 	}
 	argv := LaunchArgv(spec.AgentCmd, settings, spec.Goal)
+	if spec.Resume != "" {
+		argv = ResumeArgv(spec.AgentCmd, settings, spec.Resume)
+	}
 	name := SessionName(spec.TaskID)
 	created, err := a.client(spec.Socket).NewSession(ctx, tmux.NewSessionSpec{
 		Name: name,
@@ -54,6 +58,9 @@ func validateLaunch(spec adapter.LaunchSpec) error {
 		if !filepath.IsAbs(p) {
 			return fmt.Errorf("claude: %s path %q is not absolute", name, p)
 		}
+	}
+	if spec.Resume != "" && (spec.Goal != "" || !ValidSessionID(spec.Resume)) {
+		return fmt.Errorf("claude: cannot resume %q: a resume takes a valid session id and no goal", spec.Resume)
 	}
 	if len(spec.AgentCmd) == 0 || !filepath.IsAbs(spec.AgentCmd[0]) {
 		return errors.New("claude: agent command must start with an absolute path")

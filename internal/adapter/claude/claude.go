@@ -59,6 +59,31 @@ func LaunchArgv(prefix []string, settingsFile, goal string) []string {
 	return argv
 }
 
+// ResumeArgv is the argv that continues a saved conversation:
+// prefix + --settings <file> --resume <session id>. Callers check the id
+// with ValidSessionID first, so it can never read as another flag.
+func ResumeArgv(prefix []string, settingsFile, sessionID string) []string {
+	return append(LaunchArgv(prefix, settingsFile, ""), "--resume", sessionID)
+}
+
+// ValidSessionID reports whether id has the shape of a Claude Code
+// session_id (a UUID today): letters, digits, '-' and '_', at most 128
+// bytes, and no leading '-'. The id comes from hook payloads, so it is
+// checked before it becomes an argv element.
+func ValidSessionID(id string) bool {
+	if id == "" || len(id) > 128 || id[0] == '-' || id[0] == '_' {
+		return false
+	}
+	for _, r := range id {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // client binds the adapter's runner to a socket path.
 func (a *Adapter) client(socket string) tmux.Client {
 	return tmux.NewClient(a.cfg.Runner, tmux.Socket{Path: socket})

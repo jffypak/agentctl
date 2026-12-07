@@ -39,11 +39,13 @@ path instead of jumping into panes.
   hook-driven agent state with explicit `unknown`; attention-sorted list and
   detail view; recent output capture; attach/focus; safe prompt delivery-or-queue
   with visible delivery state; diff summary and full diff; SQLite registry that
-  survives TUI restarts; stale or reused panes shown as `disconnected`.
+  survives TUI restarts; stale or reused panes shown as `disconnected`;
+  resuming an ended Claude task's saved conversation in a new session
+  (`agentctl resume`, `r`).
 - **Out (later):** Phase 2 task contracts, checks, the correction loop, skills,
   and merge approval (`m4-*`). Phase 3 workflow DAG, integration checkout, and
   locks (`m5-*`). Phase 4: more adapters, planner, learning edge. Also out:
-  relaunching a disconnected agent, deleting worktrees, a daemon, Windows.
+  deleting worktrees, a daemon, Windows.
 - **Never:** a new coding agent, a terminal emulator, replacing tmux/git/editor,
   auto-merge without approval, production deploys or destructive DB actions.
 
@@ -64,7 +66,16 @@ path instead of jumping into panes.
 - **Unhappy: pane gone or reused.** The pane is killed, or the tmux server restarts
   and reuses `%N`. The identity triple no longer matches, so the task shows
   DISCONNECTED in NEEDS YOU. It is never re-attributed to another pane.
-  Actions: inspect, diff, close.
+  Actions: inspect, diff, close, resume.
+- **Unhappy: reboot.** Every task is `disconnected` (`server_gone` or
+  `identity_mismatch`). `r` on a task, or `agentctl resume --all`, starts
+  `claude --settings <hooks.json> --resume <agent_session_id>` in a new
+  session `jpark-<task>` in the worktree. The task gets a new `launched`
+  session row; the old row stays `disconnected` (sticky). The id is the
+  newest non-empty `agent_session_id` of the task's Claude sessions.
+  Queued messages stay on the old session. Refused (one-line error) when the
+  newest session is live, the task is Codex, no id was saved, the worktree
+  is gone, or `jpark-<task>` still exists.
 - **Unhappy: delivery unconfirmed.** The message was pasted but no `UserPromptSubmit`
   arrived within 15 s, or agentctl crashed mid-delivery. The message becomes
   `unconfirmed` and appears in NEEDS YOU ("attach to check"). It is **never
@@ -337,7 +348,12 @@ hooks-snippet` into their own settings) is matched by pane identity, which
 upgrades that session's confidence to `hook`. A hook whose `AGENTCTL_TASK_ID`
 does not resolve gets the same pane-identity match. The tmux session env
 outlives the launched agent, so a Claude resumed in a new pane of that session
-and then adopted still claims the old task.
+and then adopted still claims the old task. `agentctl resume` inserts the new
+session row only after tmux returns its identity, so the resumed Claude's
+`SessionStart` can arrive while the task's newest row is still the old,
+ended one. A `SessionStart` whose pane does not match an ended newest session
+therefore waits up to 1 s for a newer row. No other hook waits: Claude
+blocks on every hook.
 
 **Identity is verified before capture, attach, and delivery**, all through one
 `controller.liveSession(sess) (domain.Liveness, tmux.Pane)`. A reused `%N` must
@@ -547,7 +563,7 @@ rules keep merges trivial:
 
 Verification checks, retries, approvals, skills, workflows, graph view, planner,
 learning edge, other agent CLIs, remote or multi-user use, a background daemon,
-relaunching disconnected agents, worktree cleanup, and deep config schemas.
+automatic relaunch of disconnected agents, worktree cleanup, and deep config schemas.
 
 ## Open questions
 

@@ -26,6 +26,7 @@ var commands = []command{
 	{"show", "show <name>: task, session, identity, state, recent output", cmdShow},
 	{"diff", "diff <name>: diff against the task's base", cmdDiff},
 	{"send", "send <name> <message>: deliver or queue a prompt", cmdSend},
+	{"resume", "resume <name> | --all: start a disconnected task's saved Claude conversation again", cmdResume},
 	{"close", "close <name> [--stop | --delete]: hide a task, or delete it with its worktree and branch", cmdClose},
 	{"hook", "hook: Claude Code hook entry point (reads stdin, prints nothing)", cmdHook},
 	{"statusline", "statusline: Claude Code status line that saves quota (reads stdin)", cmdStatusLine},

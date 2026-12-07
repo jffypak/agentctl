@@ -638,3 +638,53 @@ func TestRetryImmediateBusy(t *testing.T) {
 		t.Fatalf("retries not bounded: calls = %d", calls)
 	}
 }
+
+// TestSessionStartWaitsForAResumedSession: `agentctl resume` starts tmux
+// first and inserts the new session row only once tmux has returned the
+// pane identity. Until then the task's newest session is the old,
+// disconnected one. The resumed Claude's SessionStart must wait for the new
+// row instead of becoming an orphan. Other hooks never wait, because
+// Claude blocks on each hook.
+func TestSessionStartWaitsForAResumedSession(t *testing.T) {
+	f := newFixture(t, domain.OriginLaunched, domain.StateDisconnected)
+	ctx := context.Background()
+	env := f.env("demo")
+	env["TMUX_PANE"] = "%9" // the resumed pane; the old session has %3
+
+	done := make(chan runResult, 1)
+	go func() { done <- f.run(env, payload("SessionStart", "source", "resume")) }()
+	time.Sleep(100 * time.Millisecond) // the launch window being simulated, not a wait for a condition
+	sess, err := f.st.Sessions().Create(ctx, store.NewSession{
+		TaskID: "demo", AgentType: "claude", Origin: domain.OriginLaunched, State: domain.StateStarting, Confidence: domain.ConfidenceNone,
+		Identity: domain.Identity{Socket: f.socket, ServerPID: serverPID, SessionID: "$1", PaneID: "%9", PanePID: 78},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := <-done
+	if r.Orphan != "" || !r.Applied || r.SessionID != sess.ID {
+		t.Fatalf("outcome = %+v", r.Outcome)
+	}
+	if got, _ := f.st.Sessions().Get(ctx, sess.ID); got.State != domain.StateReady || got.AgentSessionID != "sess-1" {
+		t.Fatalf("resumed session = %s %q", got.State, got.AgentSessionID)
+	}
+
+	// a stale pane that claims the task: any hook but SessionStart is an
+	// orphan at once (well inside the default 1 s wait, even under -race),
+	// and SessionStart gives up after the wait
+	if _, err := f.st.Sessions().Transition(ctx, sess.ID, domain.StateDisconnected, domain.ConfidencePane, "", domain.SourcePane); err != nil {
+		t.Fatal(err)
+	}
+	stale := f.env("demo")
+	stale["TMUX_PANE"] = "%12"
+	start := time.Now()
+	if r := f.run(stale, payload("Stop")); r.Orphan == "" || time.Since(start) >= sessionWait {
+		t.Fatalf("Stop from a stale pane: outcome %+v after %v (wait %v)", r.Outcome, time.Since(start), sessionWait)
+	}
+	old := sessionWait
+	sessionWait = 50 * time.Millisecond
+	defer func() { sessionWait = old }()
+	if r := f.run(stale, payload("SessionStart", "source", "startup")); r.Orphan == "" {
+		t.Fatalf("SessionStart from a stale pane: outcome %+v", r.Outcome)
+	}
+}

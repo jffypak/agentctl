@@ -294,6 +294,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case autoAdoptMsg:
 		return m.applyAutoAdopt(msg)
+	case resumeMsg:
+		return m.applyResume(msg)
 	case reloadMsg:
 		if m.sh.ctl == nil {
 			return m, nil
@@ -509,6 +511,13 @@ func (m Model) taskKey(k tea.KeyPressMsg, task controller.TaskView) (Model, tea.
 		return m.push(v, tea.Batch(cmd, viewedCmd(m.sh, task)))
 	case key.Matches(k, keys.Close):
 		return m.push(newCloseConfirmView(m.sh, task))
+	case key.Matches(k, keys.Resume):
+		if !canResume(task) {
+			m.flash = flashMsg{text: "resume: only a Claude task whose agent ended (disconnected, stopped or failed) can resume", isErr: true}
+			return m, nil
+		}
+		m.flash = flashMsg{text: "resuming " + safeLine(task.Name) + "…"}
+		return m, resumeCmd(m.sh, task.ID)
 	}
 	return m, nil
 }
@@ -521,7 +530,7 @@ func (m Model) detailKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(k, keys.Back, keys.Quit):
 		m.mode = modeList
 		return m, nil
-	case key.Matches(k, keys.Prompt, keys.Diff, keys.Logs, keys.Close):
+	case key.Matches(k, keys.Prompt, keys.Diff, keys.Logs, keys.Close, keys.Resume):
 		return m.taskKey(k, m.detail.task)
 	}
 	var cmd tea.Cmd

@@ -38,6 +38,9 @@ type LaunchSpec struct {
 	Home     string   // AGENTCTL_HOME exported into the session
 	Socket   string   // tmux socket to launch on (canonical)
 	AgentCmd []string // argv prefix (AGENTCTL_AGENT_CMD); argv[0] resolved to an absolute path
+	// Resume is the agent's own conversation id to continue (Claude Code
+	// `--resume <id>`); "" starts a new conversation. Goal must be "" then.
+	Resume string
 }
 
 // Handle identifies a running agent by explicit pane identity.

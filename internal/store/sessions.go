@@ -177,6 +177,23 @@ func (ss *Sessions) LatestForTask(ctx context.Context, taskID string) (Session, 
 	return sess, nil
 }
 
+// LatestAgentSessionID returns the newest non-empty agent_session_id among
+// a task's sessions of agentType, with the id of the session that holds it.
+// A resumed session gets its id only from its own hooks, so the id of an
+// older session is still the one to resume when the newest never reported.
+// ErrNotFound if no session of the task has one.
+func (ss *Sessions) LatestAgentSessionID(ctx context.Context, taskID, agentType string) (agentSessionID string, sessionID int64, err error) {
+	err = ss.s.db.QueryRowContext(ctx, `SELECT agent_session_id, id FROM sessions
+		WHERE task_id = ? AND agent_type = ? AND agent_session_id <> '' ORDER BY id DESC LIMIT 1`, taskID, agentType).Scan(&agentSessionID, &sessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", 0, fmt.Errorf("store: agent session id for task %s: %w", taskID, ErrNotFound)
+	}
+	if err != nil {
+		return "", 0, fmt.Errorf("store: agent session id for task %s: %w", taskID, err)
+	}
+	return agentSessionID, sessionID, nil
+}
+
 // ListActive returns non-terminal sessions of running tasks, oldest first:
 // the set reconcile probes and hook identity matching searches.
 func (ss *Sessions) ListActive(ctx context.Context) ([]Session, error) {

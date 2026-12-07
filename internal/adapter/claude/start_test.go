@@ -89,3 +89,33 @@ func TestStartValidatesSpec(t *testing.T) {
 		}
 	}
 }
+
+func TestResumeArgvAndSessionIDCheck(t *testing.T) {
+	got := claude.ResumeArgv([]string{"/bin/claude"}, "/s", "0f6d3c1e-8b2a-4c55-9e41-3a7d2b9c0e11")
+	want := []string{"/bin/claude", "--settings", "/s", "--resume", "0f6d3c1e-8b2a-4c55-9e41-3a7d2b9c0e11"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("ResumeArgv = %q", got)
+	}
+	for id, ok := range map[string]bool{
+		"0f6d3c1e-8b2a-4c55-9e41-3a7d2b9c0e11": true, "abc_123": true,
+		"": false, "-p": false, "--dangerously-skip-permissions": false, "_x": false,
+		"a b": false, "a;b": false, "a/../b": false, strings.Repeat("a", 129): false,
+	} {
+		if claude.ValidSessionID(id) != ok {
+			t.Errorf("ValidSessionID(%q) = %v, want %v", id, !ok, ok)
+		}
+	}
+}
+
+func TestStartRefusesAResumeWithAGoalOrABadID(t *testing.T) {
+	a := claude.New(claude.Config{})
+	base := adapter.LaunchSpec{TaskID: "demo", Worktree: "/w", Home: "/h", Socket: "/s", AgentCmd: []string{"/bin/claude"}}
+	for _, spec := range []adapter.LaunchSpec{
+		func() adapter.LaunchSpec { s := base; s.Resume, s.Goal = "abc", "do x"; return s }(),
+		func() adapter.LaunchSpec { s := base; s.Resume = "--settings"; return s }(),
+	} {
+		if _, err := a.Start(context.Background(), spec); err == nil || !strings.Contains(err.Error(), "cannot resume") {
+			t.Errorf("Start(%+v) = %v", spec, err)
+		}
+	}
+}

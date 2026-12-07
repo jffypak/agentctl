@@ -246,7 +246,7 @@ func (r *runner) run(ctx context.Context) Outcome {
 		}
 	}
 
-	match, err := resolve(ctx, st, env)
+	match, err := resolve(ctx, st, env, obs.Event)
 	if err != nil {
 		return r.failLost(o, err)
 	}

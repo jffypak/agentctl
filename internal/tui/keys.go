@@ -24,6 +24,7 @@ const (
 	ActClose         = "close"          // close confirmation (m2-tui-manage)
 	ActDelete        = "delete"         // close dialog: delete the task, its worktree and its branch
 	ActAdoptAll      = "adopt_all"      // list: adopt every unregistered agent pane
+	ActResume        = "resume"         // list/detail: resume an ended task's saved Claude conversation
 	ActScope         = "scope"          // list: switch between all repos and the current repo
 	ActCancelMessage = "cancel_message" // detail: cancel the selected queued message (m2-prompt-queue)
 	ActSend          = "send"           // composer: send (m2-prompt-queue)
@@ -36,7 +37,7 @@ const (
 // Actions lists every action name in a stable order.
 func Actions() []string {
 	return []string{ActUp, ActDown, ActOpen, ActBack, ActQuit, ActForceQuit, ActFilter, ActPrompt, ActDiff,
-		ActLogs, ActNew, ActAdopt, ActClose, ActDelete, ActAdoptAll, ActScope, ActCancelMessage, ActSend, ActFullCapture, ActConfirm,
+		ActLogs, ActNew, ActAdopt, ActClose, ActDelete, ActAdoptAll, ActResume, ActScope, ActCancelMessage, ActSend, ActFullCapture, ActConfirm,
 		ActNextTab, ActPrevTab}
 }
 
@@ -47,7 +48,7 @@ func Actions() []string {
 type KeyMap struct {
 	Up, Down, Open, Back, Quit, ForceQuit, Filter key.Binding
 	Prompt, Diff, Logs, New, Adopt, Close         key.Binding
-	Delete, AdoptAll, Scope                       key.Binding
+	Delete, AdoptAll, Resume, Scope               key.Binding
 	CancelMessage, Send, FullCapture, Confirm     key.Binding
 	NextTab, PrevTab                              key.Binding
 }
@@ -74,6 +75,7 @@ func DefaultKeyMap() KeyMap {
 		Close:         b("x", "close", "x"),
 		Delete:        b("R", "delete", "R"),
 		AdoptAll:      b("A", "adopt all", "A"),
+		Resume:        b("r", "resume", "r"),
 		Scope:         b("s", "this repo", "s"),
 		CancelMessage: b("c", "cancel message", "c"),
 		Send:          b("ctrl+s", "send", "ctrl+s"),
@@ -117,6 +119,8 @@ func (k *KeyMap) field(action string) *key.Binding {
 		return &k.Delete
 	case ActAdoptAll:
 		return &k.AdoptAll
+	case ActResume:
+		return &k.Resume
 	case ActScope:
 		return &k.Scope
 	case ActCancelMessage:

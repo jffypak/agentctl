@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/jffypak/agentctl/internal/domain"
@@ -180,5 +181,32 @@ func TestRecordHookDetailOnly(t *testing.T) {
 	res, _ = st.Sessions().RecordHook(ctx, HookInput{SessionID: sess.ID, Event: "SessionEnd", Detail: "session ended (other)"})
 	if res.Session.State != domain.StateFailed || res.Session.LastDetail != "exit 3" {
 		t.Fatalf("terminal session = %+v", res.Session)
+	}
+}
+
+// TestLatestAgentSessionIDSkipsSessionsWithoutOne: a resumed session that
+// never reported (a failed resume) must not hide the id of an older one.
+func TestLatestAgentSessionIDSkipsSessionsWithoutOne(t *testing.T) {
+	st, _ := openTest(t)
+	ctx := context.Background()
+	seedTask(t, st, "demo")
+	if _, _, err := st.Sessions().LatestAgentSessionID(ctx, "demo", "claude"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("no sessions: %v", err)
+	}
+	first := seedSession(t, st, "demo", domain.StateStarting)
+	if _, err := st.Sessions().RecordHook(ctx, HookInput{SessionID: first.ID, Event: "SessionStart", AgentSessionID: "old-id"}); err != nil {
+		t.Fatal(err)
+	}
+	second := seedSession(t, st, "demo", domain.StateStarting)
+	if _, err := st.Sessions().RecordHook(ctx, HookInput{SessionID: second.ID, Event: "SessionStart", AgentSessionID: "new-id"}); err != nil {
+		t.Fatal(err)
+	}
+	seedSession(t, st, "demo", domain.StateFailed) // never reported an id
+	id, from, err := st.Sessions().LatestAgentSessionID(ctx, "demo", "claude")
+	if err != nil || id != "new-id" || from != second.ID {
+		t.Fatalf("= %q, %d, %v; want new-id from session %d", id, from, err, second.ID)
+	}
+	if _, _, err := st.Sessions().LatestAgentSessionID(ctx, "demo", "codex"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("other agent type: %v", err)
 	}
 }

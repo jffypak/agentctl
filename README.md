@@ -64,6 +64,7 @@ attach, accept it if you trust the folder, and detach.
 | `/` | Filter. Type `closed` to list closed tasks. |
 | `x` | Close the selected task. In the dialog, `R` deletes it instead (see step 7). |
 | `A` | Adopt every Claude pane agentctl doesn't track yet (see "Other commands"). |
+| `r` | Resume the selected task's saved Claude conversation, after a reboot or when its agent stopped (see "After a reboot"). |
 | `s` | Switch between every repo (the default) and only the repo you opened agentctl in. `agentctl tui --this-repo` starts with only that repo. |
 | `q` / `esc` | Back, or quit. Quitting never stops an agent. |
 
@@ -196,7 +197,7 @@ and press `↵`.
 - Do not kill the `agentctl-home` session or window while an agent is open on
   the right: tmux closes every pane in it, and the agent stops. Press `q` in
   the list first, which sends docked agents back. If an agent does stop, its
-  conversation is saved: start `claude --resume <session id>` in its worktree.
+  conversation is saved: press `r` on it, or run `agentctl resume <name>`.
 
 ### Quota
 
@@ -274,6 +275,33 @@ agentctl. It replaces the two skill files if they changed.
 Agents do not get `current_state.md` at session start. Run `/current-state`
 when you want it.
 
+### After a reboot
+
+A reboot stops the tmux server, so every task shows `disconnected`. The
+worktree, the branch and the saved Claude conversation are still there. To
+continue a task, select it and press `r`, or run:
+
+```sh
+agentctl resume auth-tests   # one task
+agentctl resume --all        # every disconnected task
+```
+
+agentctl starts `claude --settings <agentctl hooks> --resume <session id>` in
+a new tmux session `jpark-<task>` in the task's worktree. Claude continues
+the same conversation, and the task shows `starting`, then `ready`.
+
+- The old session stays `disconnected`. The task gets a new session, so
+  agentctl never ties a new pane to the old one.
+- Prompts that were queued for the old session stay with it. Send them again.
+- `r` also resumes a task whose agent stopped or failed. `--all` resumes only
+  disconnected tasks.
+- agentctl resumes only Claude tasks. It refuses, and says why, when the task
+  has no saved conversation id (its hooks never reported one), when its
+  worktree is gone, or when the tmux session `jpark-<task>` still exists.
+- An adopted task comes back as a task that agentctl started, with
+  agentctl's hook settings. Flags you gave the original `claude` are not
+  kept.
+
 ### Other commands
 
 `agentctl ls [--json] [--closed]` lists tasks by attention section.
@@ -348,7 +376,8 @@ summary"). Key bindings can be overridden in
 | `agentctl codex is not running inside pane …` / `AGENTCTL_TMUX_SOCKET names a different tmux server` | `agentctl codex` only tracks the pane it runs in, on that pane's own tmux server. Run it directly in the tmux pane you want tracked, and unset `AGENTCTL_TMUX_SOCKET` if it points elsewhere. |
 | `agentctl codex runs the interactive Codex TUI` | `agentctl codex` only wraps the TUI (`codex`, `codex resume`, `codex fork`). Run other subcommands such as `codex exec` directly; they are not tracked. |
 | `unknown` on an adopted agent; prompts say `queued · attach to deliver` | Its hooks reported before, but the state was lost. The next hook fixes it. Until then attach and type the prompt yourself. |
-| `disconnected · pane_missing` / `identity_mismatch` / `server_gone` | The pane was killed, or the tmux server restarted and reused its id. agentctl never re-attributes it to another pane. You can still inspect it with `d`, or close it with `x`. Start a new task to continue. |
+| `disconnected · pane_missing` / `identity_mismatch` / `server_gone` | The pane was killed, or the tmux server restarted and reused its id. agentctl never re-attributes it to another pane. Press `r` or run `agentctl resume <name>` to continue the saved Claude conversation in a new session (see "After a reboot"). You can still inspect it with `d`, or close it with `x`. |
+| `cannot resume "<name>": …` | The message says why. `its agent is still …`: the agent runs, so attach to it. `no Claude conversation id was saved`: its hooks never reported one, so start a new task. `its worktree … is gone`, `tmux session jpark-<name> still exists`: restore the worktree, or kill that session, then resume again. |
 | `message unconfirmed · attach to check` | A prompt was pasted but Claude Code never confirmed it within 15 s. Attach and look. It is never pasted again automatically. |
 | `queued · state stale — attach to deliver` | A hook could not be recorded, so the state may be wrong. The next recorded hook clears this. Until then nothing is pasted. |
 | `attach refused: …` | The pane is gone or reused. agentctl will not focus a pane it cannot verify. |

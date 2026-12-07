@@ -93,6 +93,9 @@ func (a *Adapter) Start(ctx context.Context, spec adapter.LaunchSpec) (adapter.H
 	if err := validateLaunch(spec); err != nil {
 		return adapter.Handle{}, err
 	}
+	if spec.Resume != "" {
+		return adapter.Handle{}, errors.New("codex: agentctl cannot resume a Codex conversation (run `agentctl codex resume` in a tmux pane yourself)")
+	}
 	argv, err := LaunchArgv(spec.AgentCmd, a.cfg.AgentctlPath, spec.Goal)
 	if err != nil {
 		return adapter.Handle{}, err

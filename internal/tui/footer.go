@@ -32,8 +32,14 @@ func (m Model) hints() []key.Binding {
 	case m.filter.editing:
 		return []key.Binding{help(k.Open, "apply"), help(k.Back, "clear"), arrows("move")}
 	case m.mode == modeDetail:
-		return append([]key.Binding{help(k.Open, "attach"), k.Prompt, k.Diff, k.Logs, k.Close},
-			append(m.detail.messages.Hints(), help(k.Back, "back"))...)
+		lead := []key.Binding{help(k.Open, "attach"), k.Prompt, k.Diff, k.Logs, k.Close}
+		if canResume(m.detail.task) {
+			lead = []key.Binding{k.Resume, help(k.Open, "attach"), k.Prompt, k.Diff, k.Logs, k.Close}
+		}
+		return append(lead, append(m.detail.messages.Hints(), help(k.Back, "back"))...)
+	}
+	if task, ok := m.selectedTask(); ok && canResume(task) {
+		return []key.Binding{k.Resume, k.Open, k.Prompt, k.Diff, k.Logs, k.New, k.Adopt, k.Close, k.Filter, m.scopeHint(), k.Quit, arrows("move")}
 	}
 	return []key.Binding{k.Open, k.Prompt, k.Diff, k.Logs, k.New, k.Adopt, k.Close, k.Filter, m.scopeHint(), k.Quit, arrows("move")}
 }
