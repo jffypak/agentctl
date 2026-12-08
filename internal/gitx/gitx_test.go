@@ -21,6 +21,10 @@ func TestArgBuilders(t *testing.T) {
 		{"worktree list", WorktreeListArgs(), []string{"worktree", "list", "--porcelain", "-z"}},
 		{"toplevel", ToplevelArgs(), []string{"rev-parse", "--show-toplevel"}},
 		{"merge-base", MergeBaseArgs("HEAD", "abc"), []string{"merge-base", "HEAD", "abc"}},
+		{"remote url", RemoteURLArgs("origin"), []string{"config", "--get", "remote.origin.url"}},
+		{"remote head", RemoteHeadArgs("origin"), []string{"symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"}},
+		{"fetch", FetchBranchArgs("origin", "main"), []string{"fetch", "--no-tags", "--quiet", "origin", "+refs/heads/main:refs/remotes/origin/main"}},
+		{"remote branch sha", RemoteBranchSHAArgs("origin", "main"), []string{"rev-parse", "--verify", "-q", "refs/remotes/origin/main^{commit}"}},
 	}
 	for _, c := range cases {
 		if !reflect.DeepEqual(c.got, c.want) {
@@ -31,7 +35,7 @@ func TestArgBuilders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"worktree", "add", "-b", "jpark/demo", "/r-worktrees/demo", "0123abcd"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"worktree", "add", "--no-track", "-b", "jpark/demo", "/r-worktrees/demo", "0123abcd"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("WorktreeAddArgs = %q, want %q", got, want)
 	}
 	for _, bad := range [][3]string{

@@ -91,7 +91,7 @@ func TestNewTaskLaunchesWorktreeAndSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantWT := filepath.Join(f.repo.WorktreesDir(), "demo")
-	if res.Worktree != wantWT || res.Branch != "jpark/demo" || res.BaseSHA != head || res.BaseRef != "main" || res.State != domain.StateStarting {
+	if res.Worktree != wantWT || res.Branch != "jpark/demo" || res.BaseSHA != head || res.BaseRef != "main" || res.State != domain.StateStarting || res.Warning != "" {
 		t.Fatalf("result = %+v", res)
 	}
 	if got := testenv.GitIn(t, f.env, wantWT, "rev-parse", "--abbrev-ref", "HEAD"); got != "jpark/demo" {

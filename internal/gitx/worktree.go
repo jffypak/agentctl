@@ -22,6 +22,9 @@ type Worktree struct {
 func WorktreeListArgs() []string { return []string{"worktree", "list", "--porcelain", "-z"} }
 
 // WorktreeAddArgs creates a new branch at base checked out in a new worktree.
+// --no-track: a branch made from a remote-tracking ref (origin/main) would
+// otherwise track it, and with push.default=upstream a plain `git push` from
+// the task would update the default branch.
 func WorktreeAddArgs(path, branch, base string) ([]string, error) {
 	if !filepath.IsAbs(path) {
 		return nil, fmt.Errorf("gitx: worktree path %q is not absolute", path)
@@ -32,10 +35,10 @@ func WorktreeAddArgs(path, branch, base string) ([]string, error) {
 	if err := checkArg("base", base); err != nil {
 		return nil, err
 	}
-	return []string{"worktree", "add", "-b", branch, path, base}, nil
+	return []string{"worktree", "add", "--no-track", "-b", branch, path, base}, nil
 }
 
-// AddWorktree runs `git worktree add -b <branch> <path> <base>` in repoRoot.
+// AddWorktree runs `git worktree add --no-track -b <branch> <path> <base>` in repoRoot.
 // git creates missing parent directories. ErrBranchExists /
 // ErrWorktreePathExists classify the common failures.
 func (g Git) AddWorktree(ctx context.Context, repoRoot, path, branch, base string) error {

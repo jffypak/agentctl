@@ -13,24 +13,30 @@ import (
 	"github.com/jffypak/agentctl/internal/domain"
 )
 
-// newTaskView is key n: a name + goal form. The name is checked as it is
-// typed (domain.ValidateSlug). Submitting runs controller.NewTask in a
-// tea.Cmd with Cwd sh.cwd, or the selected task's repo when sh.cwd is not
-// in a repo (the agentctl-home list runs in the agent archive) (worktree ../<repo>-worktrees/<name>, branch
-// jpark/<name>, agent in tmux session jpark-<name>); keys are ignored
-// until it answers. Every refusal (branch exists, not a repo, agent missing,
-// …) is shown inline with both fields kept. On success the form closes and
-// the new row is selected (starting), and ui.action{new} is recorded.
+// newTaskView is key n: a name + goal + agent + base form. The name is
+// checked as it is typed (domain.ValidateSlug). Submitting runs
+// controller.NewTask in a tea.Cmd with Cwd sh.cwd, or the selected task's
+// repo when sh.cwd is not in a repo (the agentctl-home list runs in the agent
+// archive) (worktree ../<repo>-worktrees/<name>, branch jpark/<name>, agent
+// in tmux session jpark-<name>); keys are ignored until it answers. The base
+// is origin's default branch, fetched by NewTask (busy line "fetching origin,
+// then creating …"), or the current HEAD (FromHead); a fallback warning goes
+// in the started flash. Every refusal (branch exists, not a repo, agent
+// missing, …) is shown inline with both fields kept. On success the form
+// closes and the new row is selected (starting), and ui.action{new} is
+// recorded.
 //
 // Text fields see keys before the keymap: q, n, j… are text. Besides the
 // open/back bindings, enter and esc always submit/cancel here, and tab,
-// shift+tab, ↑ and ↓ move between the fields.
+// shift+tab, ↑ and ↓ move between the fields. ←/→ (or space) switch the
+// agent and base fields.
 type newTaskView struct {
 	id         int64
 	sh         *shared
 	name, goal lineInput
 	codex      bool // agent field: false = claude (default), true = codex
-	focus      int  // focusName, focusGoal or focusAgent
+	fromHead   bool // base field: false = origin's default branch (default), true = current HEAD
+	focus      int  // focusName, focusGoal, focusAgent or focusBase
 	busy       bool
 	err        string // the controller's refusal
 	// dir is NewTask's Cwd. repo is set when dir is the selected task's
@@ -43,6 +49,7 @@ const (
 	focusName = iota
 	focusGoal
 	focusAgent
+	focusBase
 	numFocus
 )
 
@@ -108,10 +115,13 @@ func (v newTaskView) key(k tea.KeyPressMsg) (view, tea.Cmd) {
 		v.focus = max(v.focus-1, focusName)
 		return v, nil
 	case s == "down":
-		v.focus = min(v.focus+1, focusAgent)
+		v.focus = min(v.focus+1, numFocus-1)
 		return v, nil
 	case v.focus == focusAgent && (s == "left" || s == "right" || s == "space" || s == " "):
 		v.codex, v.err = !v.codex, ""
+		return v, nil
+	case v.focus == focusBase && (s == "left" || s == "right" || s == "space" || s == " "):
+		v.fromHead, v.err = !v.fromHead, ""
 		return v, nil
 	case s == "enter" || (k.Text == "" && key.Matches(k, keys.Open)):
 		if v.focus == focusName {
@@ -147,7 +157,7 @@ func (v newTaskView) submit() (view, tea.Cmd) {
 	}
 	v.busy, v.err = true, ""
 	sh, id := v.sh, v.id
-	req := controller.NewTaskRequest{Name: v.name.Value(), Goal: v.goal.Value(), Cwd: v.dir, Agent: v.agent()}
+	req := controller.NewTaskRequest{Name: v.name.Value(), Goal: v.goal.Value(), Cwd: v.dir, Agent: v.agent(), FromHead: v.fromHead}
 	return v, func() tea.Msg {
 		res, err := sh.ctl.NewTask(sh.ctx, req)
 		return newTaskDoneMsg{id: id, res: res, err: err}
@@ -158,6 +168,11 @@ func (v newTaskView) done(msg newTaskDoneMsg) (view, tea.Cmd) {
 	v.busy = false
 	id := msg.res.TaskID
 	switch {
+	case msg.err == nil && msg.res.Warning != "":
+		return nil, tea.Batch(v.sh.actionCmd(controller.UIActionNew, id), selectTask(id),
+			func() tea.Msg {
+				return flashMsg{text: safeLine("started " + id + " · warning: " + msg.res.Warning), isErr: true}
+			})
 	case msg.err == nil:
 		return nil, tea.Batch(v.sh.actionCmd(controller.UIActionNew, id), selectTask(id),
 			flashInfo(safeLine("started "+id+" · branch "+msg.res.Branch+" · "+msg.res.Worktree)))
@@ -190,7 +205,7 @@ func (v newTaskView) Body(f frame) string {
 	st := f.st
 	lines := []string{
 		st.scope.Render("new task"),
-		st.muted.Render(truncate("a worktree and branch from the current HEAD, with the agent started in tmux", f.width)),
+		st.muted.Render(truncate("a worktree and branch, with the agent started in tmux", f.width)),
 		"",
 	}
 	switch {
@@ -207,9 +222,13 @@ func (v newTaskView) Body(f frame) string {
 		formHint(f, "the agent's first prompt (optional)", st.muted),
 		v.agentField(f),
 		formHint(f, "←/→ to switch: claude or codex", st.muted),
+		v.baseField(f),
+		formHint(f, "←/→ to switch; origin is fetched first, and HEAD is used if that fails", st.muted),
 		"",
 	)
 	switch {
+	case v.busy && !v.fromHead:
+		lines = append(lines, st.muted.Render(truncate("fetching origin, then creating "+v.name.Value()+"…", f.width)))
 	case v.busy:
 		lines = append(lines, st.muted.Render(truncate("creating "+v.name.Value()+"…", f.width)))
 	case v.err != "":
@@ -310,4 +329,17 @@ func (v newTaskView) agentField(f frame) string {
 		style = f.st.hintKey
 	}
 	return style.Render(padRight("agent", formLabelWidth)) + f.st.text.Render(v.agent())
+}
+
+// baseField renders `base   <origin default branch|current HEAD>`.
+func (v newTaskView) baseField(f frame) string {
+	style := f.st.muted
+	if v.focus == focusBase && !v.busy {
+		style = f.st.hintKey
+	}
+	base := "origin default branch"
+	if v.fromHead {
+		base = "current HEAD"
+	}
+	return style.Render(padRight("base", formLabelWidth)) + f.st.text.Render(base)
 }

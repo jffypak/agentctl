@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/jffypak/agentctl/internal/gitx"
 	"github.com/jffypak/agentctl/internal/testenv"
@@ -151,5 +152,99 @@ func TestToplevelAndMergeBase(t *testing.T) {
 	}
 	if _, err := g.MergeBase(ctx, wt, "HEAD", "-evil"); err == nil {
 		t.Fatal("flag-like rev accepted")
+	}
+}
+
+func TestRemoteDefaultBranch(t *testing.T) {
+	t.Parallel()
+	env := testenv.NewEnv(t)
+	clone, _ := testenv.TempRepoWithOrigin(t, env)
+	g, ctx := newGit(env), context.Background()
+	if b, err := g.RemoteDefaultBranch(ctx, clone.Root, "origin"); err != nil || b != "main" {
+		t.Fatalf("RemoteDefaultBranch = %q %v, want main", b, err)
+	}
+	if _, err := g.RemoteDefaultBranch(ctx, clone.Root, "upstream"); !errors.Is(err, gitx.ErrNoRemote) {
+		t.Fatalf("RemoteDefaultBranch(no such remote) = %v, want ErrNoRemote", err)
+	}
+	if _, err := g.RemoteDefaultBranch(ctx, clone.Root, "-evil"); err == nil || errors.Is(err, gitx.ErrNoRemote) {
+		t.Fatalf("flag-like remote = %v, want a validation error", err)
+	}
+	clone.UnsetRemoteHead(t, "origin")
+	if _, err := g.RemoteDefaultBranch(ctx, clone.Root, "origin"); !errors.Is(err, gitx.ErrNoRemoteHead) {
+		t.Fatalf("RemoteDefaultBranch(no origin/HEAD) = %v, want ErrNoRemoteHead", err)
+	}
+
+	plain := testenv.TempRepo(t, env)
+	if _, err := g.RemoteDefaultBranch(ctx, plain.Root, "origin"); !errors.Is(err, gitx.ErrNoRemote) {
+		t.Fatalf("RemoteDefaultBranch(no origin) = %v, want ErrNoRemote", err)
+	}
+}
+
+func TestFetchBranchUpdatesOnlyTheRemoteTrackingRef(t *testing.T) {
+	t.Parallel()
+	env := testenv.NewEnv(t)
+	clone, origin := testenv.TempRepoWithOrigin(t, env)
+	g, ctx := newGit(env), context.Background()
+	local := clone.HeadSHA(t)
+	origin.Commit(t, "new.txt", "n", "origin moves")
+	want := origin.HeadSHA(t)
+
+	sha, err := g.FetchBranch(ctx, clone.Root, "origin", "main")
+	if err != nil || sha != want {
+		t.Fatalf("FetchBranch = %q %v, want %q", sha, err, want)
+	}
+	if got := clone.Git(t, "rev-parse", "refs/remotes/origin/main"); got != want {
+		t.Fatalf("origin/main = %q, want %q", got, want)
+	}
+	if got := clone.HeadSHA(t); got != local {
+		t.Fatalf("local main moved to %q, want %q", got, local)
+	}
+	if got := clone.Git(t, "tag", "-l"); got != "" {
+		t.Fatalf("tags fetched: %q", got)
+	}
+
+	clone.Git(t, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "missing"))
+	if _, err := g.FetchBranch(ctx, clone.Root, "origin", "main"); err == nil {
+		t.Fatal("FetchBranch from a missing origin succeeded")
+	}
+}
+
+// TestFetchBranchStopsAtTheDeadline: the ext:: transport runs `sleep 30`,
+// which holds git's stderr pipe. Cancelling must kill the whole process
+// group and not wait for the pipe to close.
+func TestFetchBranchStopsAtTheDeadline(t *testing.T) {
+	t.Parallel()
+	env := testenv.NewEnv(t)
+	clone, _ := testenv.TempRepoWithOrigin(t, env)
+	g := newGit(env)
+	clone.Git(t, "config", "protocol.ext.allow", "always")
+	clone.Git(t, "remote", "set-url", "origin", "ext::sleep 30")
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err := g.FetchBranch(ctx, clone.Root, "origin", "main")
+	if err == nil {
+		t.Fatal("FetchBranch from a hung remote succeeded")
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("FetchBranch returned after %v, want about 300ms", d)
+	}
+}
+
+// TestAddWorktreeFromRemoteBranchDoesNotTrack: with branch.autoSetupMerge
+// (git's default) a branch made from origin/main tracks it, and with
+// push.default=upstream a plain push would then update main.
+func TestAddWorktreeFromRemoteBranchDoesNotTrack(t *testing.T) {
+	t.Parallel()
+	env := testenv.NewEnv(t)
+	clone, _ := testenv.TempRepoWithOrigin(t, env)
+	g, ctx := newGit(env), context.Background()
+	clone.Git(t, "config", "branch.autoSetupMerge", "true")
+	wt := filepath.Join(clone.WorktreesDir(), "demo")
+	if err := g.AddWorktree(ctx, clone.Root, wt, "jpark/demo", "origin/main"); err != nil {
+		t.Fatal(err)
+	}
+	if got := clone.Git(t, "for-each-ref", "--format=%(upstream)", "refs/heads/jpark/demo"); got != "" {
+		t.Fatalf("jpark/demo tracks %q, want no upstream", got)
 	}
 }

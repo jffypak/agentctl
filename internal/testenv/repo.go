@@ -77,3 +77,36 @@ func (r *Repo) HeadSHA(t testing.TB) string {
 func (r *Repo) WorktreesDir() string {
 	return filepath.Join(filepath.Dir(r.Root), filepath.Base(r.Root)+"-worktrees")
 }
+
+// TempRepoWithOrigin creates an "origin" repo with an initial commit on main
+// and clones it into <tmp>/repo, so the clone has origin and origin/HEAD ->
+// origin/main. Commit to origin (origin.Commit) to put the clone behind.
+func TempRepoWithOrigin(t testing.TB, env Env) (clone, origin *Repo) {
+	t.Helper()
+	RequireTool(t, "git")
+	dir := realTempDir(t)
+	origin = &Repo{Root: filepath.Join(dir, "origin"), Env: env}
+	if err := os.MkdirAll(origin.Root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	origin.Git(t, "init", "-q", "-b", "main")
+	origin.Commit(t, "README.md", "# test repo\n", "initial")
+	clone = &Repo{Root: filepath.Join(dir, "repo"), Env: env}
+	GitIn(t, env, dir, "clone", "-q", origin.Root, clone.Root)
+	return clone, origin
+}
+
+// Commit writes rel and commits it on the checked-out branch.
+func (r *Repo) Commit(t testing.TB, rel, content, msg string) {
+	t.Helper()
+	r.WriteFile(t, rel, content)
+	r.Git(t, "add", rel)
+	r.Git(t, "commit", "-q", "-m", msg)
+}
+
+// UnsetRemoteHead deletes refs/remotes/<remote>/HEAD, as in a repo whose
+// remote was added by hand. (In testenv: gitx tests may not spell -d.)
+func (r *Repo) UnsetRemoteHead(t testing.TB, remote string) {
+	t.Helper()
+	r.Git(t, "remote", "set-head", remote, "-d")
+}

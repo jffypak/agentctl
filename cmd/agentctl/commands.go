@@ -20,7 +20,7 @@ type command struct {
 var commands = []command{
 	{"tui", "tui [--stay] [--split]: open the attention-sorted TUI (same as bare agentctl)", cmdTUI},
 	{"home", "home: open the agentctl-home tmux session (list, home Claude, docked agent)", cmdHome},
-	{"new", "new <name> [--agent claude|codex] --goal <goal>: worktree + tmux session running the agent", cmdNew},
+	{"new", "new <name> [--agent claude|codex] [--from-head] --goal <goal>: worktree from origin's default branch + tmux session running the agent", cmdNew},
 	{"adopt", "adopt [%pane --name <name> | --auto]: register existing agent panes", cmdAdopt},
 	{"ls", "ls [--json] [--closed]: list tasks by attention section", cmdLs},
 	{"show", "show <name>: task, session, identity, state, recent output", cmdShow},

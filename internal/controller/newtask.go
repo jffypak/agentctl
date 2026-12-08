@@ -29,6 +29,9 @@ type NewTaskRequest struct {
 	Cwd  string // any directory inside the repo or one of its worktrees
 	// Agent is the agent to launch: "" or "claude" (default), or "codex".
 	Agent string
+	// FromHead branches from the cwd's HEAD instead of the fetched
+	// origin/<default> (`agentctl new --from-head`, for stacked work).
+	FromHead bool
 }
 
 // NewTaskResult describes the launched (or launch-failed) task.
@@ -45,6 +48,9 @@ type NewTaskResult struct {
 	Identity    domain.Identity
 	State       domain.AgentState // starting, or failed when the launch failed
 	Detail      string
+	// Warning is set when the task fell back to the cwd's HEAD because
+	// origin/<default> could not be fetched or resolved (one line).
+	Warning string
 }
 
 // InRepo reports whether dir is inside a git repository, so NewTask can
@@ -54,8 +60,9 @@ func (c *Controller) InRepo(ctx context.Context, dir string) bool {
 	return err == nil
 }
 
-// NewTask creates a worktree on jpark/<name> from the cwd's HEAD and
-// launches the agent in tmux session jpark-<name>.
+// NewTask creates a worktree on jpark/<name> from origin's freshly fetched
+// default branch (see resolveBase) and launches the agent in tmux session
+// jpark-<name>.
 //
 // Every check that can fail runs before anything is written, so the listed
 // errors leave no partial row. The task row is then reserved (the
@@ -118,6 +125,8 @@ func (c *Controller) NewTask(ctx context.Context, req NewTaskRequest) (NewTaskRe
 	if has, _ := c.tmuxClient(socket).HasSession(ctx, sessionName); has {
 		return NewTaskResult{}, userErr(ErrSessionExists, nil, "tmux session %s already exists on %s (pick another name)", sessionName, socket)
 	}
+	// last check: the fetch is the slow one, and it never fails the task
+	base, warning := c.resolveBase(ctx, repo.Root, head, req.FromHead)
 
 	repoRow, err := c.store.Repos().Upsert(ctx, repo.Root, repo.Name)
 	if err != nil {
@@ -125,7 +134,7 @@ func (c *Controller) NewTask(ctx context.Context, req NewTaskRequest) (NewTaskRe
 	}
 	task := store.Task{
 		ID: name, RepoID: repoRow.ID, Name: name, Goal: req.Goal,
-		WorktreePath: worktree, Branch: branch, BaseRef: head.Ref, BaseSHA: head.SHA,
+		WorktreePath: worktree, Branch: branch, BaseRef: base.Ref, BaseSHA: base.SHA,
 	}
 	if _, err := c.store.Tasks().Reserve(ctx, task); err != nil {
 		if errors.Is(err, store.ErrTaskExists) {
@@ -133,7 +142,7 @@ func (c *Controller) NewTask(ctx context.Context, req NewTaskRequest) (NewTaskRe
 		}
 		return NewTaskResult{}, err
 	}
-	if err := c.git.AddWorktree(ctx, repo.Root, worktree, branch, head.SHA); err != nil {
+	if err := c.git.AddWorktree(ctx, repo.Root, worktree, branch, base.SHA); err != nil {
 		if uerr := c.store.Tasks().Unreserve(ctx, name); uerr != nil {
 			return NewTaskResult{}, userErr(ErrWorktreeFailed, err, "git worktree add failed (%v) and the task reservation could not be undone (%v)", err, uerr)
 		}
@@ -148,11 +157,11 @@ func (c *Controller) NewTask(ctx context.Context, req NewTaskRequest) (NewTaskRe
 
 	res := NewTaskResult{
 		TaskID: name, Repo: repo.Name, RepoRoot: repo.Root, Branch: branch, Worktree: worktree,
-		BaseRef: head.Ref, BaseSHA: head.SHA, SessionName: sessionName,
+		BaseRef: base.Ref, BaseSHA: base.SHA, SessionName: sessionName, Warning: warning,
 	}
 	createdEv := store.EventInput{Type: domain.EventTaskCreated, Payload: map[string]any{
 		"repo": repo.Name, "repo_root": repo.Root, "branch": branch, "worktree": worktree,
-		"base_ref": head.Ref, "base_sha": head.SHA, "origin": string(domain.OriginLaunched),
+		"base_ref": base.Ref, "base_sha": base.SHA, "origin": string(domain.OriginLaunched),
 	}}
 	h, startErr := agent.Start(ctx, adapter.LaunchSpec{
 		TaskID: name, Goal: req.Goal, Worktree: worktree, Home: c.paths.Home, Socket: socket, AgentCmd: tl.agentCmd,
@@ -175,6 +184,43 @@ func (c *Controller) NewTask(ctx context.Context, req NewTaskRequest) (NewTaskRe
 	}
 	res.SessionID, res.Identity, res.State = sess.ID, sess.Identity, sess.State
 	return res, nil
+}
+
+// baseRemote is the only remote NewTask fetches from.
+const baseRemote = "origin"
+
+// resolveBase picks a new task's base. With fromHead, or with no origin
+// remote, it is the cwd's HEAD. Otherwise it fetches origin's default
+// branch (from the local origin/HEAD) and returns origin/<default> at the
+// fetched commit. When origin/HEAD is not set, or the fetch fails or takes
+// longer than FetchTimeout, it falls back to HEAD and returns a one-line
+// warning, so being offline never blocks a new task.
+func (c *Controller) resolveBase(ctx context.Context, repoRoot string, head gitx.Head, fromHead bool) (gitx.Head, string) {
+	if fromHead {
+		return head, ""
+	}
+	fallback := func(why string) (gitx.Head, string) {
+		return head, OneLine(why + "; branched from local " + head.Ref + " @ " + short(head.SHA))
+	}
+	branch, err := c.git.RemoteDefaultBranch(ctx, repoRoot, baseRemote)
+	switch {
+	case errors.Is(err, gitx.ErrNoRemote):
+		return head, ""
+	case errors.Is(err, gitx.ErrNoRemoteHead):
+		return fallback(baseRemote + "/HEAD is not set (run git remote set-head " + baseRemote + " --auto)")
+	case err != nil:
+		return fallback("cannot read " + baseRemote + "/HEAD (" + err.Error() + ")")
+	}
+	fctx, cancel := context.WithTimeout(ctx, c.tun.FetchTimeout)
+	defer cancel()
+	sha, err := c.git.FetchBranch(fctx, repoRoot, baseRemote, branch)
+	switch {
+	case errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil:
+		return fallback("git fetch " + baseRemote + " " + branch + " timed out after " + c.tun.FetchTimeout.String())
+	case err != nil:
+		return fallback("git fetch " + baseRemote + " " + branch + " failed (" + err.Error() + ")")
+	}
+	return gitx.Head{Ref: baseRemote + "/" + branch, SHA: sha}, ""
 }
 
 func (c *Controller) recordLaunchFailure(ctx context.Context, agentType string, res NewTaskResult, createdEv store.EventInput, startErr error) (NewTaskResult, error) {

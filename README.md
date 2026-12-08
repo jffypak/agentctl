@@ -37,9 +37,28 @@ agentctl new auth-tests --goal "Write integration tests for the OAuth login flow
 ```
 
 This creates the worktree `../myrepo-worktrees/auth-tests` on the branch
-`jpark/auth-tests`. It starts `claude --settings <agentctl hooks> "<goal>"` in
+`jpark/auth-tests`. The branch starts from the latest commit of `origin`'s
+default branch, not from your local checkout. Before it creates the branch,
+agentctl fetches that one branch (the one `origin/HEAD` names, for example
+`main`). `agentctl show` then gives the base as `origin/main @ <sha>`. The new
+branch does not track `origin/main`, so a plain `git push` cannot update
+`main`. To branch from your current `HEAD` instead (for stacked work), add
+`--from-head`. It starts `claude --settings <agentctl hooks> "<goal>"` in
 the tmux session `jpark-auth-tests`, and the agent shows as `starting`. You
-can also press `n` in the popup to do this. The first time Claude Code opens a
+can also press `n` in the popup to do this. The form has a `base` field, and
+`←/→` switches it between the origin default branch and the current HEAD.
+
+agentctl uses your local `HEAD` and prints a one-line warning when:
+
+- the fetch fails, for example because you are offline or need to log in;
+- the fetch takes more than 10 seconds;
+- `origin/HEAD` is not set. Run `git remote set-head origin --auto` once to set it.
+
+A repository with no `origin` remote uses `HEAD`, with no warning. The fetch
+never prompts for a password or passphrase. If it needs one, it fails and you
+get the warning.
+
+The first time Claude Code opens a
 new worktree it asks whether you trust the folder, and no hooks fire until you
 answer. agentctl spots the dialog within one poll and lists the agent under
 NEEDS YOU as `folder trust: attach to answer`, but it never answers for you:
@@ -359,7 +378,9 @@ summary"). Key bindings can be overridden in
 | `tmux not found on PATH` | Install tmux 3.3 or newer (`brew install tmux` / your package manager). |
 | `git not found on PATH` | Install git 2.40 or newer. |
 | `… is not inside a git repository` | `cd` into the repository (or one of its worktrees) and run the command again. agentctl registers tasks against the main checkout. |
-| `… has no commits yet` | Make an initial commit. Worktrees branch from `HEAD`. |
+| `… has no commits yet` | Make an initial commit. |
+| `warning: git fetch origin main failed …; branched from local main @ <sha>` | The task started from your local `main`. Check your network or your git login, then start new tasks as usual. The task that started keeps its base. |
+| `warning: origin/HEAD is not set …` | Run `git remote set-head origin --auto` in the repository. |
 | `agent command "claude" not found on PATH` | Install Claude Code, or make `claude` reachable from the shell tmux starts. `AGENTCTL_AGENT_CMD='["/path/to/claude"]'` overrides the command. For Codex: install Codex CLI, or set `AGENTCTL_CODEX_CMD`. |
 | `branch jpark/<name> already exists` | Pick another task name, or delete the old branch yourself if you are done with it. |
 | `worktree path … already exists` | Pick another task name, or move that directory out of `../<repo>-worktrees/`. |

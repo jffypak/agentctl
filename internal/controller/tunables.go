@@ -12,6 +12,7 @@ type Tunables struct {
 	Poll            time.Duration // TUI EventsSince poll interval
 	Reconcile       time.Duration // TUI Reconcile + DrainAll interval
 	HookBudget      time.Duration // agentctl hook self-timeout (hookingest keeps its own copy)
+	FetchTimeout    time.Duration // new task: git fetch of origin's default branch, then fall back to HEAD
 }
 
 // DefaultTunables are the ARCHITECTURE.md values.
@@ -24,6 +25,7 @@ func DefaultTunables() Tunables {
 		Poll:            300 * time.Millisecond,
 		Reconcile:       2 * time.Second,
 		HookBudget:      1800 * time.Millisecond,
+		FetchTimeout:    10 * time.Second,
 	}
 }
 
@@ -35,6 +37,7 @@ func (t Tunables) withDefaults() Tunables {
 	}{
 		{&t.AckWindow, d.AckWindow}, {&t.DeliverSettle, d.DeliverSettle}, {&t.PasteEnterDelay, d.PasteEnterDelay},
 		{&t.StartingTimeout, d.StartingTimeout}, {&t.Poll, d.Poll}, {&t.Reconcile, d.Reconcile}, {&t.HookBudget, d.HookBudget},
+		{&t.FetchTimeout, d.FetchTimeout},
 	} {
 		if *f.v <= 0 {
 			*f.v = f.def

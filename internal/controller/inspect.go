@@ -57,7 +57,7 @@ type FileChange struct {
 // DiffSummary is a task's change set against its base commit.
 type DiffSummary struct {
 	Base      string // base_sha
-	BaseRef   string // base_ref at creation ("main", or "HEAD" when detached)
+	BaseRef   string // base_ref at creation ("origin/main", or the local "main" / "HEAD" when branched from HEAD)
 	Head      string // the worktree's HEAD
 	Commits   int    // commits in base..HEAD
 	Committed []FileChange

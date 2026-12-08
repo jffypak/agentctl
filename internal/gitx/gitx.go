@@ -4,8 +4,12 @@
 // runs with GIT_OPTIONAL_LOCKS=0 so reads never take the index lock, and with
 // LC_ALL=C so error messages can be classified.
 //
+// The only network command is FetchBranch (remote.go), and it writes only
+// a remote-tracking ref.
+//
 // One file per command family: repo.go (main-repo resolution, HEAD, refs),
-// worktree.go (worktree add/list). m1-inspect adds diff.go and status.go.
+// remote.go (default branch, fetch), worktree.go (worktree add/list).
+// m1-inspect adds diff.go and status.go.
 package gitx
 
 import (
@@ -64,6 +68,11 @@ func (g Git) env() []string {
 // `git -C ""` (or a relative dir) would silently resolve against the process
 // cwd, i.e. whatever repository agentctl happens to run in.
 func (g Git) run(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	return g.runWith(ctx, dir, nil, args...)
+}
+
+// runWith is run with setup applied to the command before it starts.
+func (g Git) runWith(ctx context.Context, dir string, setup func(*exec.Cmd), args ...string) ([]byte, error) {
 	if !filepath.IsAbs(dir) {
 		return nil, fmt.Errorf("gitx: directory %q is not absolute", dir)
 	}
@@ -75,6 +84,9 @@ func (g Git) run(ctx context.Context, dir string, args ...string) ([]byte, error
 	cmd.Env = g.env()
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if setup != nil {
+		setup(cmd)
+	}
 	if err := cmd.Run(); err != nil {
 		return stdout.Bytes(), newError(args, dir, stderr.String(), err)
 	}

@@ -226,9 +226,16 @@ so an agent that exits instantly can't race it. The agent argv prefix comes from
 The goal is passed as a single argv element and never through a shell.
 
 `new` resolves the *main* repo with `git rev-parse --git-common-dir` (running it
-inside a worktree registers against the main repo), records `base_ref` and
-`base_sha`, and then runs `git worktree add -b jpark/<task>
-../<repo>-worktrees/<task> <base_sha>`. If tmux fails after the worktree exists,
+inside a worktree registers against the main repo) and picks the base. It
+reads the default branch from the local `origin/HEAD`, then runs `git fetch
+--no-tags origin +refs/heads/<default>:refs/remotes/origin/<default>` (bounded
+by `FetchTimeout`, 10 s; no terminal, so no prompts). The base is
+`origin/<default>` at the fetched sha. With `--from-head`, or with no `origin`,
+the base is the cwd's `HEAD`. When `origin/HEAD` is not set or the fetch
+fails, it is also `HEAD`, with a one-line warning. `new` records `base_ref` and
+`base_sha`, and then runs `git worktree add --no-track -b jpark/<task>
+../<repo>-worktrees/<task> <base_sha>`. `--no-track` keeps a plain `git push`
+(with `push.default=upstream`) from updating the default branch. If tmux fails after the worktree exists,
 the task is kept with session `failed` and the worktree is left in place. An
 adopted task's base is `merge-base(HEAD, main checkout HEAD)`, falling back to
 `HEAD`. All gitx reads run with `GIT_OPTIONAL_LOCKS=0`. Slugs are

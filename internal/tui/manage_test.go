@@ -410,6 +410,45 @@ func TestNewTaskFormValidatesAndCreates(t *testing.T) {
 	}
 }
 
+// TestNewTaskFormBaseToggle: the base field defaults to origin's default
+// branch; ←/→ switches it to the current HEAD (FromHead). The repo's origin
+// has no origin/HEAD, so the default path falls back with a warning that
+// the flash shows, and the HEAD path has none.
+func TestNewTaskFormBaseToggle(t *testing.T) {
+	t.Parallel()
+	f := newManageFixture(t)
+	f.repo.Git(t, "remote", "add", "origin", filepath.Join(t.TempDir(), "missing"))
+	m := f.managed(t, 120, 40, Options{})
+	m = typeText(t, press(t, m, "n"), "warned")
+	m = typeText(t, press(t, m, "enter"), "g")
+	if txt := screenText(m); !strings.Contains(txt, "base   origin default branch") || strings.Contains(txt, "from the current HEAD") {
+		t.Fatalf("base field:\n%s", txt)
+	}
+	m, cmd := pressCmd(t, m, "enter")
+	if !strings.Contains(screenText(m), "fetching origin, then creating warned…") {
+		t.Fatalf("no fetch busy line:\n%s", screenText(m))
+	}
+	m = runLong(t, m, cmd)
+	if txt := unwrapped(m); topView(m) != nil || !strings.Contains(txt, "started warned · warning: origin/HEAD is not set (run git remote set-head origin --auto)") {
+		t.Fatalf("want the warning in the flash:\n%s", screenText(m))
+	}
+
+	m = typeText(t, press(t, m, "n"), "stacked")
+	m = typeText(t, press(t, m, "enter"), "g")
+	m = press(t, m, "down", "down", "right")
+	if txt := screenText(m); !strings.Contains(txt, "base   current HEAD") {
+		t.Fatalf("toggle did not switch the base:\n%s", txt)
+	}
+	m, cmd = pressCmd(t, m, "enter")
+	if txt := screenText(m); !strings.Contains(txt, "creating stacked…") || strings.Contains(txt, "fetching") {
+		t.Fatalf("busy line for HEAD:\n%s", txt)
+	}
+	m = runLong(t, m, cmd)
+	if txt := screenText(m); topView(m) != nil || !strings.Contains(txt, "started stacked · branch jpark/stacked") || strings.Contains(txt, "warning") {
+		t.Fatalf("want a plain started flash:\n%s", txt)
+	}
+}
+
 // unwrapped is the body text with wrapped lines joined by spaces (long
 // inline errors wrap rather than lose their end).
 func unwrapped(m Model) string {
